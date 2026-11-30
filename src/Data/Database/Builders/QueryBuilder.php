@@ -293,7 +293,7 @@ abstract class QueryBuilder
 
         $wrappedQuery = "SELECT COUNT(*) AS __count FROM ({$baseQuery}) AS __base";
 
-        return $database->query($wrappedQuery)[0]['__count'];
+        return (int) ($database->query($wrappedQuery)[0]['__count'] ?? 0);
     }
 
     protected function getJoins(): string

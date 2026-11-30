@@ -625,6 +625,19 @@ class QueryTest extends TestCase
     }
 
     #[DataProvider('getDatabases')]
+    public function testCountAndExistsInDryRun(Database $database)
+    {
+        $database->asGlobalInstance(function () use ($database) {
+            $this->insertProducts(3);
+
+            $database->dryRun(function () {
+                $this->assertSame(0, Product::select()->count());
+                $this->assertFalse(Product::select()->exists());
+            });
+        });
+    }
+
+    #[DataProvider('getDatabases')]
     public function testDeleteWithWhereGroup(Database $database)
     {
         $database->asGlobalInstance(function () {
