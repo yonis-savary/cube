@@ -13,6 +13,7 @@ use Cube\Data\Database\Query\Order;
 use Cube\Data\Database\Query\QueryBase;
 use Cube\Data\Database\Query\RawCondition;
 use Cube\Data\Database\Query\UpdateField;
+use Cube\Data\Date;
 use Cube\Data\Models\Model;
 
 abstract class QueryBuilder
@@ -50,6 +51,10 @@ abstract class QueryBuilder
     {
         if ($value instanceof Model) {
             return $this->prepareString($value->id(), $quote, $database);
+        }
+
+        if ($value instanceof Date) {
+            return $this->prepareString($value->format(Date::FORMAT), $quote, $database);
         }
 
         if ($value instanceof \DateTimeInterface) {

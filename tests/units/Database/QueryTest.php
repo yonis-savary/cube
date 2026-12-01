@@ -8,8 +8,11 @@ use Cube\Data\Database\Builders\Postgres;
 use Cube\Data\Database\Builders\QueryBuilder;
 use Cube\Data\Database\Builders\SQLite;
 use Cube\Data\Database\Database;
+use Cube\Data\Database\Migration\Plan;
 use Cube\Data\Database\Query;
 use Cube\Data\Database\Query\FieldComparaison;
+use Cube\Data\Date;
+use Cube\Data\Models\ModelField;
 use Cube\Tests\Units\Models\Product;
 use Cube\Tests\Units\Models\ProductManager;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -369,6 +372,18 @@ class QueryTest extends TestCase
         $query = Query::delete('product_manager')->whereIn('product', Query::select('product')->selectField('id', 'product'), 'product_manager');
 
         $this->assertStringNotContainsString('cube_written_table', $query->build($database));
+    }
+
+    #[DataProvider('getDatabases')]
+    public function testADateObjectMatchesItsColumn(Database $database)
+    {
+        Plan::forDatabase($database)->create('event', [ModelField::id(), ModelField::date('day'), ModelField::datetime('starts_at')]);
+        $database->exec("INSERT INTO event (day, starts_at) VALUES ('2026-12-01', '2026-12-01 10:00:00')");
+        $events = fn (string $field, \DateTimeInterface $value) => Query::select('event')->selectField('id', 'event')->where($field, $value, table: 'event')->fetch($database);
+
+        $this->assertCount(1, $events('day', new Date('2026-12-01')));
+        $this->assertCount(1, $events('starts_at', new \DateTimeImmutable('2026-12-01 10:00:00')));
+        $this->assertCount(1, $events('starts_at', new \DateTime('2026-12-01 10:00:00')));
     }
 
     #[DataProvider('getDatabases')]

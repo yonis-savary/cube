@@ -238,6 +238,8 @@ change it asks from your application.
 See `ROADMAP.md` for the detail of each point : `S01`–`S46` (security audit) and `R01`–`R36`.
 
 Also fixed :
+- A `Cube\Data\Date` given to `where()` or `set()` was written `Y-m-d 00:00:00`, which matched no
+  `DATE` column on SQLite : it is written `Y-m-d`.
 - On MySQL, an update or a delete whose subquery reads the table being written failed with error 1093 :
   Cube wraps that subquery in a derived table.
 - `models:generate` generated every `DATETIME` column as a `DATE` field, its type name starting with
