@@ -53,14 +53,16 @@ class PostDeploymentTest extends TestCase
     public function testTheConfigurationCacheIsDropped()
     {
         Storage::withInstance($this->storage, function () {
-            (new Configuration())->identify(Configuration::DEFAULT_IDENTIFIER)->putToCache();
+            (new Configuration())->identify(Configuration::getDefaultIdentifier())->putToCache();
+            (new Configuration())->identify(Configuration::DEFAULT_IDENTIFIER.'-an-older-cube')->putToCache();
 
             Events::withInstance(new Events(), function () {
                 require __DIR__.'/../../../src/Helpers/setup.php';
                 (new PostDeployment())->dispatch();
             });
 
-            $this->assertFalse((new Configuration())->identify(Configuration::DEFAULT_IDENTIFIER)->loadFromCache());
+            $this->assertFalse((new Configuration())->identify(Configuration::getDefaultIdentifier())->loadFromCache());
+            $this->assertFalse((new Configuration())->identify(Configuration::DEFAULT_IDENTIFIER.'-an-older-cube')->loadFromCache());
         });
     }
 }

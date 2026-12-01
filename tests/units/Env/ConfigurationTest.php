@@ -2,6 +2,8 @@
 
 namespace Cube\Tests\Units\Env;
 
+use Cube\Console\Args;
+use Cube\Console\Commands\Configuration\Cache as CacheCommand;
 use Cube\Env\Cache;
 use Cube\Env\Cache\CacheConfiguration;
 use Cube\Env\Cache\LocalDiskCache\LocalDiskCache;
@@ -9,6 +11,7 @@ use Cube\Env\Configuration;
 use Cube\Env\Configuration\GenericElement;
 use Cube\Env\Configuration\Import;
 use Cube\Env\Session\SessionConfiguration;
+use Cube\Env\Storage;
 use Cube\Security\Authentication\AuthenticationConfiguration;
 use Cube\Tests\Units\Env\Classes\HasTemporaryStorage;
 use PHPUnit\Framework\TestCase;
@@ -193,6 +196,33 @@ class ConfigurationTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
 
         (new Configuration())->putToCache($this->newCache());
+    }
+
+    /** Elements cached by an older Cube lacked the properties their classes gained : reading them failed with an uninitialized property. */
+    public function testAConfigurationCachedByAnotherCubeVersionIsIgnored()
+    {
+        Storage::withInstance($this->storage, function () {
+            (new Configuration(new SessionConfiguration('stale')))->identify(Configuration::DEFAULT_IDENTIFIER.'-an-older-cube')->putToCache();
+
+            $this->assertNull(Configuration::getDefaultInstance()->resolve(SessionConfiguration::class));
+        });
+    }
+
+    /** The command read the configuration through the cache it was about to write, so it only ever copied a stale cache over itself. */
+    public function testCachingTheConfigurationReadsTheProjectFile()
+    {
+        Storage::withInstance($this->storage, function () {
+            (new Configuration(new SessionConfiguration('stale')))->identify(Configuration::getDefaultIdentifier())->putToCache();
+
+            ob_start();
+            $exitCode = (new CacheCommand())->execute(Args::fromArgv([]));
+            ob_end_clean();
+
+            $cached = (new Configuration())->identify(Configuration::getDefaultIdentifier());
+            $this->assertEquals(0, $exitCode);
+            $this->assertTrue($cached->loadFromCache());
+            $this->assertNull($cached->resolve(SessionConfiguration::class));
+        });
     }
 
     protected function newCache(): Cache
