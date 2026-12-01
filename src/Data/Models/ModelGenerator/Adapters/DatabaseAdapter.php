@@ -44,6 +44,8 @@ abstract class DatabaseAdapter
         'DATE' => ModelField::DATE,
         'DATETIME' => ModelField::DATETIME,
         'TIMESTAMP' => ModelField::TIMESTAMP,
+        'JSON' => ModelField::JSON,
+        'JSONB' => ModelField::JSONB,
         // Postgres types starting like a known one : without them, an interval would be an integer
         'INTERVAL' => ModelField::STRING,
         'INT4RANGE' => ModelField::STRING,

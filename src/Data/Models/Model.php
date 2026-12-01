@@ -37,9 +37,11 @@ abstract class Model extends EventDispatcher
         if ($data instanceof Model)
             $data = $data->toArray();
 
+        $fields = static::fields();
         $modelData = array_filter(
-            array_intersect_key($data, static::fields()),
-            fn ($value) => !is_array($value)
+            array_intersect_key($data, $fields),
+            fn ($value, $name) => !is_array($value) || $fields[$name]->holdsJson(),
+            ARRAY_FILTER_USE_BOTH
         );
 
         $hydratedData = [];
@@ -133,7 +135,8 @@ abstract class Model extends EventDispatcher
         $table = static::table();
         $query = Query::select($table)->withBaseModel(static::class);
         foreach (static::fields() as $field) {
-            $query->selectField($field->name, $table, null, static::class);
+            // Decoding JSON twice fails : it happens on read only, as hydrate() also runs on every assignment
+            $query->selectField($field->name, $table, null, static::class, $field->holdsJson() ? $field : null);
         }
 
         if (count($with))

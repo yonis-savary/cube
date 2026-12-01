@@ -343,6 +343,7 @@ class Table
             ModelField::DECIMAL => 'string',
             ModelField::DATE => '\\'.Date::class,
             ModelField::DATETIME, ModelField::TIMESTAMP => '\\'.\DateTimeImmutable::class,
+            ModelField::JSON, ModelField::JSONB => 'mixed',
         };
 
         return " * @property {$phpDocType} $".$field->name;

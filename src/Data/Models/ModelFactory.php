@@ -266,6 +266,8 @@ abstract class ModelFactory
             ModelField::DATE => $faker->dateTimeBetween('2000-01-01', '2030-12-31')->format('Y-m-d'),
             ModelField::DATETIME,
             ModelField::TIMESTAMP => $faker->dateTimeBetween('2000-01-01', '2030-12-31')->format('Y-m-d H:i:s'),
+            ModelField::JSON,
+            ModelField::JSONB => [$faker->word() => $faker->word()],
             default => mb_substr($faker->words(3, true), 0, $field->maximumLength ?? 50),
         };
     }

@@ -199,6 +199,7 @@ ModelField::decimal('price', 10, 2);                // DECIMAL(10,2), (10,5) whe
 ModelField::date('released_on');
 ModelField::datetime('created_at');
 ModelField::timestamp('updated_at');
+ModelField::json('settings')->notNull()->default([]);  // the default is encoded as a document
 
 ModelField::string('email')->unique();
 ModelField::integer('agency_id')
@@ -227,6 +228,13 @@ PostgreSQL still refuse the foreign key at execution if the table is missing, on
 | `date` | `DATE` | `DATE` | `DATE` |
 | `datetime` | `DATETIME` | `TIMESTAMP` | `DATETIME` |
 | `timestamp` | `TIMESTAMP` | `TIMESTAMP` | `TIMESTAMP` |
+| `json` | `JSON` | `JSON` | `JSON` |
+| `jsonb` | `JSON` | `JSONB` | `JSON` |
+
+MySQL only accepts an expression as the default of a `JSON` column : Cube writes `default()` in
+parentheses there, which needs MySQL 8.0.13 or later. `models:generate` reads a `json` column back as
+`json()` and a `jsonb` one as `jsonb()`. MariaDB stores `JSON` as `LONGTEXT` : there, it generates a
+`string()` field, change it to `json()` in your model.
 
 ## Raw SQL migrations
 

@@ -130,6 +130,8 @@ ModelField::decimal('price', 10, 2);
 ModelField::date('released_on');
 ModelField::datetime('created_at')->generated();
 ModelField::timestamp('updated_at')->defaultExpression('CURRENT_TIMESTAMP');
+ModelField::json('settings');
+ModelField::jsonb('payload');                      // JSONB on PostgreSQL, JSON elsewhere
 
 ModelField::integer('agency_id')
     ->references(Agency::class, 'id')
@@ -152,6 +154,7 @@ the model
 | `BOOLEAN` | `bool` (`1`, `true`, `t`, `y`, `yes`, `on` are true), whatever the driver returns | the same `bool` |
 | `DATE` | `Y-m-d`, from a `DateTime` | `Y-m-d` |
 | `DATETIME`, `TIMESTAMP` | `Y-m-d H:i:s`, from a `DateTime` or an RFC 3339 string, in the application timezone | ATOM : `2026-11-27T14:30:00+01:00` |
+| `JSON`, `JSONB` | `json_encode()` of the value, `null` as SQL `NULL` | the decoded value |
 | other types | as is | as is |
 
 Set another answered format with `DateTimeConfiguration` in your `cube.php`, as
@@ -188,9 +191,29 @@ Assigning a string parses it (`$order->due_on = '2026-12-01'`), and a mutable `D
 immutable : a date never changes behind the model's back. A string that is no date throws when
 assigned.
 
-The other fields keep what the database driver returns : a MySQL or SQLite boolean is `0`/`1` on
+The other fields, JSON aside, keep what the database driver returns : a MySQL or SQLite boolean is `0`/`1` on
 `$model->active`. Only the `HasOne` relations a query joins through `with()` are parsed (`int`,
 `float`, `bool`).
+
+### JSON fields
+
+A `json()` or `jsonb()` field holds any JSON document : `$model->field` is the decoded value, arrays
+for objects and lists, or a scalar. Assign the PHP value, Cube encodes it when saving
+
+```php
+$product->attributes = ['color' => 'red', 'sizes' => ['S', 'M']];
+$product->save();
+
+$product->attributes['sizes'];        // ['S', 'M'] once read back
+$product->attributes = 'red';         // a scalar is a document too, stored as "red"
+```
+
+The document is decoded into arrays, so an empty object `{}` reads back as `[]`. Write
+`(object) []` or a `stdClass` to store an empty object : `json_encode()` keeps it.
+
+MySQL and PostgreSQL's `JSONB` reorder the keys of a stored object. PostgreSQL's `JSON` type has no
+`=` operator : comparing such a column, in a `where()` or when deleting a model without primary key,
+fails with a SQL error. Prefer `jsonb()` there, or compare through `whereRaw()`.
 
 ## Reading
 

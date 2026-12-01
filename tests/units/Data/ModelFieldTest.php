@@ -5,6 +5,7 @@ namespace Cube\Tests\Units\Data;
 use Cube\Data\DateTimeConfiguration;
 use Cube\Data\Models\ModelField;
 use Cube\Env\Configuration;
+use Cube\Tests\Units\Database\Classes\Preference;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -187,5 +188,33 @@ class ModelFieldTest extends TestCase
         $this->assertTrue(ModelField::boolean('active')->nullable()->toRule()->validate(null)->isValid());
         $this->assertFalse(ModelField::boolean('active')->notNull()->toRule()->validate(null)->isValid());
         $this->assertTrue(ModelField::boolean('active')->notNull()->toRule(true)->validate(null)->isValid());
+    }
+
+    public function testAJsonDocumentIsEncodedForTheDatabaseAndOutputDecoded()
+    {
+        $field = ModelField::json('settings');
+        $document = ['name' => 'Élodie', 'url' => 'https://cube.dev/a', 'ratio' => 1.0];
+
+        $this->assertEquals('{"name":"Élodie","url":"https://cube.dev/a","ratio":1.0}', $field->format($document));
+        $this->assertSame($document, $field->parse($field->format($document)));
+        $this->assertSame($document, $field->toOutput($document));
+        $this->assertEquals('{}', $field->format((object) []));
+        $this->assertEquals('"dark"', $field->format('dark'));
+        $this->assertNull($field->format(null));
+    }
+
+    public function testAJsonRuleAcceptsAnyDocument()
+    {
+        foreach ([['a' => 1], [1, 2], 'dark', 42, false] as $document)
+            $this->assertSame($document, ModelField::json('settings')->toRule()->validate($document)->getResult());
+
+        $this->assertFalse(ModelField::jsonb('settings')->notNull()->toRule()->validate(null)->isValid());
+    }
+
+    public function testAModelKeepsAJsonDocumentGivenToItsConstructor()
+    {
+        $preference = new Preference(['settings' => ['theme' => 'dark']]);
+
+        $this->assertSame(['theme' => 'dark'], $preference->settings);
     }
 }
