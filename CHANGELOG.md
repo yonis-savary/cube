@@ -56,6 +56,24 @@ change it asks from your application.
 
 **Data**
 - `SavedModel::$database` is never `null`.
+- `Database::transaction()` and `Plan::transaction()` return the callback's value and rethrow its
+  exception after the rollback, where they returned the `Throwable` (or `null`). Code written
+  `if ($error = $database->transaction(...))` still runs but now reads the callback's value : switch it
+  to `safeTransaction()`, which returns a `TransactionResult` (`isSuccessful`, `value`, `exception`).
+  `QueryBuilder::transaction()` is removed.
+- `DATETIME` and `TIMESTAMP` values are stored in UTC : converted when written, by a model as by a
+  `where()` or a `set()`, and back to the application timezone when a model reads them. They were
+  written in the application timezone, and only RFC 3339 strings were converted. An application whose
+  timezone is not UTC either migrates its rows to UTC, or keeps its local times with
+  `new DateTimeConfiguration(storageTimezone: null)`. A raw query answers the stored UTC string :
+  `ModelField::fromStoredTime()` reads it.
+- `QueueDriver` stores a `QueuedItem` (arguments, attempt, availability) : `push(QueuedItem $item)` and
+  `next(): ?QueuedItem` replace `push(array $args)` and `next(): ?array` in a driver of your own.
+  Items already stored as an array of arguments are processed as a first attempt.
+- `Query::fetch()` on an insert, update or delete returns the number of rows written, where it returned
+  `[]`. `first()`, `chunk()`, `toBunch()` and `fetchBunch()` throw a `LogicException` on those
+  queries : `Model::delete()->...->first()` becomes `->limit(1)->fetch()`. `Query` takes a second
+  template, `Query<TModel,TResult>` : update your `@param Query<Product>` annotations.
 - `make:dto` takes the JSON sample as an argument (a file, an `http(s)` URL or the JSON text) and the
   root class name as `--name`, and only asks for what is missing. The sample must be a JSON object. It
   also writes ISO dates as `?string`, a `keys()` entry for renamed keys only, and no date in the header
@@ -209,6 +227,21 @@ change it asks from your application.
 - `ModelField::defaultExpression('CURRENT_TIMESTAMP')`, a default computed by the database and written
   as is in the `DEFAULT` clause, where `default()` binds a literal. `models:generate` reads them back
   from MySQL, PostgreSQL and SQLite.
+- `ModelField::json()` and `ModelField::jsonb()` : a JSON document decoded on read and encoded on save,
+  `JSONB` on PostgreSQL for `jsonb()`. `models:generate` reads both column types back.
+- `Request::toPsrRequest()` and `Response::fromPsrResponse()`, the missing directions of the PSR-7 bridge.
+- Delayed and retried queue items : `Queue::queueIn()` / `pushIn()` make an item available later,
+  `throw new RetryLater($seconds)` from `__invoke()` pushes the item back with a delay, `onError()` may
+  return a delay, and `$this->attempt()` gives the attempt being processed. A waiting item no longer
+  holds the worker.
+- `DateTimeConfiguration(timezone: ...)` sets the application timezone when the framework loads ; the
+  application skeleton reads it from `APP_TIMEZONE`. `storageTimezone` (`'UTC'`) is the timezone dates
+  are stored in.
+- `DatabaseConfiguration(pdoOptions: [...])` : PDO attributes for the connection Cube opens, such as
+  `Pdo\Mysql::ATTR_FOUND_ROWS` to count matched rows on MySQL.
+- Nested transactions : a `transaction()` inside another one runs in a savepoint and only rolls back its
+  own changes. A nested `BEGIN` used to commit the outer transaction on MySQL and PostgreSQL, and fail
+  on SQLite.
 - `TestContext::useTemporaryStorage()`, `Configuration::removeFromCache()`, `Router::cleanCache()`.
 - `CubeTestCase` resets `MockServers` after each test, and `assertModelExists()` works.
 - `php do test` forwards its arguments to PHPUnit and answers its exit code.
@@ -221,6 +254,14 @@ change it asks from your application.
 See `ROADMAP.md` for the detail of each point : `S01`–`S46` (security audit) and `R01`–`R36`.
 
 Also fixed :
+- `models:generate` wrote every literal column default as `->default(NULL)` : a `BOOLEAN NOT NULL
+  DEFAULT false`, a string or a number default is read back with its value. Regenerate your models.
+- `models:generate` put its own imports first on every run, reordering the `use` statements of a
+  model sorted by a formatter even when nothing changed : the file keeps its order.
+- A `Cube\Data\Date` given to `where()` or `set()` was written `Y-m-d 00:00:00`, which matched no
+  `DATE` column on SQLite : it is written `Y-m-d`.
+- On MySQL, an update or a delete whose subquery reads the table being written failed with error 1093 :
+  Cube wraps that subquery in a derived table.
 - `models:generate` generated every `DATETIME` column as a `DATE` field, its type name starting with
   `DATE` : the field answered no ATOM date, validated as a bare date, and a `DateTime` written to it
   lost its time. Regenerate your models.

@@ -8,8 +8,11 @@ use Cube\Data\Database\Builders\Postgres;
 use Cube\Data\Database\Builders\QueryBuilder;
 use Cube\Data\Database\Builders\SQLite;
 use Cube\Data\Database\Database;
+use Cube\Data\Database\Migration\Plan;
 use Cube\Data\Database\Query;
 use Cube\Data\Database\Query\FieldComparaison;
+use Cube\Data\Date;
+use Cube\Data\Models\ModelField;
 use Cube\Tests\Units\Models\Product;
 use Cube\Tests\Units\Models\ProductManager;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -176,7 +179,7 @@ class QueryTest extends TestCase
     }
 
     /**
-     * @param Query<Product> $query
+     * @param Query<Product,list<Product>> $query
      *
      * @return string[]
      */
@@ -311,6 +314,98 @@ class QueryTest extends TestCase
 
             $this->assertEquals(2, ProductManager::select()->count());
         });
+    }
+
+    #[DataProvider('getDatabases')]
+    public function testDeleteWhereInSubQueryOnTheSameTable(Database $database)
+    {
+        $database->asGlobalInstance(function () {
+            $this->insertProducts(4);
+
+            $deleted = Product::delete()
+                ->whereIn('id', Query::select('product')->selectField('id', 'product')->where('name', 'product-2', '>', 'product'))
+                ->fetch()
+            ;
+
+            $this->assertSame(2, $deleted);
+            $this->assertEquals(['product-1', 'product-2'], $this->fetchNames(Product::select()));
+        });
+    }
+
+    #[DataProvider('getDatabases')]
+    public function testUpdateFromASubQueryOnTheSameTable(Database $database)
+    {
+        $database->asGlobalInstance(function () {
+            $this->insertProducts(3);
+
+            Product::update()
+                ->set('name', 'renamed')
+                ->where('id', Query::select('product')->selectExpression('MAX(id)'))
+                ->fetch()
+            ;
+
+            $this->assertEquals(['product-1', 'product-2', 'renamed'], $this->fetchNames(Product::select()));
+        });
+    }
+
+    #[DataProvider('getDatabases')]
+    public function testDeleteWhereANestedSubQueryReadsTheSameTable(Database $database)
+    {
+        $database->asGlobalInstance(function () {
+            $this->insertManagedProducts();
+
+            $productsOfAlice = Query::select('product')
+                ->selectField('id', 'product')
+                ->whereIn('id', $this->productsManagedBy('alice'), 'product')
+            ;
+
+            $deleted = ProductManager::delete()->whereIn('product', $productsOfAlice)->fetch();
+
+            $this->assertSame(2, $deleted);
+            $this->assertEquals(['bob'], Bunch::wrap(ProductManager::select()->fetch())->map(fn (ProductManager $row) => $row->manager)->get());
+        });
+    }
+
+    #[DataProvider('getDatabases')]
+    public function testASubQueryOnAnotherTableIsLeftAsIs(Database $database)
+    {
+        $query = Query::delete('product_manager')->whereIn('product', Query::select('product')->selectField('id', 'product'), 'product_manager');
+
+        $this->assertStringNotContainsString('cube_written_table', $query->build($database));
+    }
+
+    #[DataProvider('getDatabases')]
+    public function testADateObjectMatchesItsColumn(Database $database)
+    {
+        Plan::forDatabase($database)->create('event', [ModelField::id(), ModelField::date('day'), ModelField::datetime('starts_at')]);
+        $database->exec("INSERT INTO event (day, starts_at) VALUES ('2026-12-01', '2026-12-01 10:00:00')");
+        $events = fn (string $field, \DateTimeInterface $value) => Query::select('event')->selectField('id', 'event')->where($field, $value, table: 'event')->fetch($database);
+
+        $this->assertCount(1, $events('day', new Date('2026-12-01')));
+        $this->assertCount(1, $events('starts_at', new \DateTimeImmutable('2026-12-01 10:00:00')));
+        $this->assertCount(1, $events('starts_at', new \DateTime('2026-12-01 10:00:00')));
+    }
+
+    #[DataProvider('getDatabases')]
+    public function testAnApplicationTimeMatchesItsUtcStoredValue(Database $database)
+    {
+        $timezone = date_default_timezone_get();
+        date_default_timezone_set('Europe/Paris');
+
+        try {
+            Plan::forDatabase($database)->create('event', [ModelField::id(), ModelField::datetime('starts_at')]);
+            $database->exec("INSERT INTO event (starts_at) VALUES ('2026-12-01 09:00:00')");
+
+            $events = Query::select('event')
+                ->selectField('id', 'event')
+                ->where('starts_at', new \DateTimeImmutable('2026-12-01 10:00:00'), table: 'event')
+                ->fetch($database)
+            ;
+
+            $this->assertCount(1, $events);
+        } finally {
+            date_default_timezone_set($timezone);
+        }
     }
 
     #[DataProvider('getDatabases')]
@@ -621,6 +716,19 @@ class QueryTest extends TestCase
             $query->exists();
 
             $this->assertCount(3, $query->fetch());
+        });
+    }
+
+    #[DataProvider('getDatabases')]
+    public function testCountAndExistsInDryRun(Database $database)
+    {
+        $database->asGlobalInstance(function () use ($database) {
+            $this->insertProducts(3);
+
+            $database->dryRun(function () {
+                $this->assertSame(0, Product::select()->count());
+                $this->assertFalse(Product::select()->exists());
+            });
         });
     }
 

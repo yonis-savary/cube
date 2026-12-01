@@ -19,6 +19,7 @@ class Database
 
     protected bool $dryRunMode = false;
     protected bool $builtFromConnection = false;
+    protected int $transactionDepth = 0;
 
     public function __construct(
         DatabaseDriver|string $driver = DatabaseDriver::SQLite,
@@ -29,7 +30,9 @@ class Database
         #[\SensitiveParameter]
         protected ?string $password = null,
         protected ?QueryBuilder $queryBuilder = null,
-        ?\PDO $connection = null
+        ?\PDO $connection = null,
+        /** @var array<int,mixed> */
+        protected array $pdoOptions = [],
     ) {
         $this->driver = $driver instanceof DatabaseDriver
             ? $driver->value
@@ -63,7 +66,7 @@ class Database
     protected function connect(): void
     {
         if (DatabaseDriver::SQLite->value === $this->driver) {
-            $this->connection = new \PDO($this->database ? 'sqlite:'.$this->database : 'sqlite::memory:');
+            $this->connection = new \PDO($this->database ? 'sqlite:'.$this->database : 'sqlite::memory:', options: $this->pdoOptions);
             $this->exec('PRAGMA foreign_keys = ON');
 
             return;
@@ -77,7 +80,7 @@ class Database
             $options[Mysql::ATTR_MULTI_STATEMENTS] = false;
         }
 
-        $this->connection = new \PDO($dsn, $this->user, $this->password, $options);
+        $this->connection = new \PDO($dsn, $this->user, $this->password, array_replace($options, $this->pdoOptions));
     }
 
     public function ping(): bool
@@ -127,6 +130,7 @@ class Database
             $config->port,
             $config->user,
             $config->password,
+            pdoOptions: $config->pdoOptions,
         );
     }
 
@@ -321,11 +325,58 @@ class Database
     }
 
     /**
-     * @param \Closure(Database) $callback
+     * @template TReturn
+     *
+     * @param callable(Database):TReturn $callback
+     *
+     * @return TReturn
      */
-    public function transaction(callable $callback): ?\Throwable
+    public function transaction(callable $callback): mixed
     {
-        return $this->queryBuilder->transaction($callback, $this);
+        $savepoint = $this->transactionDepth || $this->connection->inTransaction()
+            ? "cube_savepoint_{$this->transactionDepth}"
+            : null;
+
+        $this->exec($savepoint ? "SAVEPOINT {$savepoint}" : 'BEGIN');
+        ++$this->transactionDepth;
+
+        try {
+            $value = $callback($this);
+        } catch (\Throwable $thrown) {
+            $this->rollBack($savepoint, $thrown);
+            throw $thrown;
+        } finally {
+            --$this->transactionDepth;
+        }
+
+        $this->exec($savepoint ? "RELEASE SAVEPOINT {$savepoint}" : 'COMMIT');
+
+        return $value;
+    }
+
+    /**
+     * @template TReturn
+     *
+     * @param callable(Database):TReturn $callback
+     *
+     * @return TransactionResult<TReturn>
+     */
+    public function safeTransaction(callable $callback): TransactionResult
+    {
+        return TransactionResult::fromCallback(fn () => $this->transaction($callback));
+    }
+
+    protected function rollBack(?string $savepoint, \Throwable $cause): void
+    {
+        try {
+            $this->exec($savepoint ? "ROLLBACK TO SAVEPOINT {$savepoint}" : 'ROLLBACK');
+        } catch (\Throwable $rollbackError) {
+            // The callback's exception is the cause the caller needs, a failed rollback must not replace it
+            Logger::getInstance()->error('Could not roll back after {cause} : {error}', [
+                'cause' => $cause->getMessage(),
+                'error' => $rollbackError->getMessage(),
+            ]);
+        }
     }
 
     public function dryRun(callable $callback, bool $enableDryRun = true): mixed

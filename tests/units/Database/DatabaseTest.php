@@ -2,9 +2,12 @@
 
 namespace Cube\Tests\Units\Database;
 
+use Cube\Data\Bunch;
 use Cube\Data\Database\Database;
+use Cube\Data\Database\Query;
 use Cube\Tests\Units\Core\Classes\Habitat;
 use Cube\Tests\Units\Models\Product;
+use Pdo\Mysql;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -221,27 +224,88 @@ class DatabaseTest extends TestCase
     }
 
     #[DataProvider('getDatabases')]
-    public function testTransactionCommits(Database $database)
+    public function testTransactionCommitsAndReturnsTheCallbackValue(Database $database)
     {
-        $error = $database->transaction(function (Database $database) {
+        $value = $database->transaction(function (Database $database) {
             $database->exec('INSERT INTO product (name) VALUES ({})', ['screen']);
+
+            return 'inserted';
         });
 
-        $this->assertNull($error);
+        $this->assertSame('inserted', $value);
         $this->assertCount(1, $database->query('SELECT name FROM product'));
     }
 
     #[DataProvider('getDatabases')]
-    public function testTransactionRollsBackAndReturnsTheThrowable(Database $database)
+    public function testTransactionRollsBackAndRethrows(Database $database)
     {
-        $error = $database->transaction(function (Database $database) {
-            $database->exec('INSERT INTO product (name) VALUES ({})', ['screen']);
+        try {
+            $database->transaction(function (Database $database) {
+                $database->exec('INSERT INTO product (name) VALUES ({})', ['screen']);
+
+                throw new \RuntimeException('Something went wrong');
+            });
+            $this->fail('The exception was not rethrown');
+        } catch (\RuntimeException $thrown) {
+            $this->assertEquals('Something went wrong', $thrown->getMessage());
+        }
+
+        $this->assertCount(0, $database->query('SELECT name FROM product'));
+    }
+
+    #[DataProvider('getDatabases')]
+    public function testSafeTransactionReturnsItsOutcome(Database $database)
+    {
+        $success = $database->safeTransaction(fn (Database $database) => $database->exec('INSERT INTO product (name) VALUES ({})', ['screen']));
+
+        $this->assertTrue($success->isSuccessful);
+        $this->assertSame(1, $success->value);
+        $this->assertNull($success->exception);
+
+        $failure = $database->safeTransaction(function (Database $database) {
+            $database->exec('INSERT INTO product (name) VALUES ({})', ['mouse']);
 
             throw new \RuntimeException('Something went wrong');
         });
 
-        $this->assertInstanceOf(\RuntimeException::class, $error);
+        $this->assertFalse($failure->isSuccessful);
+        $this->assertNull($failure->value);
+        $this->assertInstanceOf(\RuntimeException::class, $failure->exception);
+        $this->assertEquals(['screen'], Bunch::wrap($database->query('SELECT name FROM product'))->key('name')->get());
+    }
+
+    #[DataProvider('getDatabases')]
+    public function testANestedTransactionOnlyRollsBackItsOwnChanges(Database $database)
+    {
+        $database->transaction(function (Database $database) {
+            $database->exec('INSERT INTO product (name) VALUES ({})', ['screen']);
+
+            $inner = $database->safeTransaction(function (Database $database) {
+                $database->exec('INSERT INTO product (name) VALUES ({})', ['mouse']);
+
+                throw new \RuntimeException('Something went wrong');
+            });
+            $this->assertFalse($inner->isSuccessful);
+
+            $database->transaction(fn (Database $database) => $database->exec('INSERT INTO product (name) VALUES ({})', ['keyboard']));
+        });
+
+        $names = Bunch::wrap($database->query('SELECT name FROM product ORDER BY name'))->key('name')->get();
+        $this->assertEquals(['keyboard', 'screen'], $names);
+    }
+
+    #[DataProvider('getDatabases')]
+    public function testAFailingOuterTransactionRollsBackItsNestedOnes(Database $database)
+    {
+        $outer = $database->safeTransaction(function (Database $database) {
+            $database->transaction(fn (Database $database) => $database->exec('INSERT INTO product (name) VALUES ({})', ['screen']));
+
+            throw new \RuntimeException('Something went wrong');
+        });
+
+        $this->assertFalse($outer->isSuccessful);
         $this->assertCount(0, $database->query('SELECT name FROM product'));
+        $this->assertSame(1, $database->transaction(fn (Database $database) => $database->exec('INSERT INTO product (name) VALUES ({})', ['mouse'])));
     }
 
     #[DataProvider('getDatabases')]
@@ -364,6 +428,48 @@ class DatabaseTest extends TestCase
         $this->expectException(\PDOException::class);
 
         $database->exec('SELECT 1; SELECT 2');
+    }
+
+    #[DataProvider('getDatabases')]
+    public function testAWriteQueryAnswersTheNumberOfRowsItTouched(Database $database)
+    {
+        $inserted = Query::insert('product')->insertField(['name'])->values(['screen'], ['mouse'], ['keyboard'])->fetch($database);
+        $updated = Query::update('product')->set('name', 'cable')->where('name', 'screen')->fetch($database);
+        $deleted = Query::delete('product')->where('name', 'mouse', '<>')->fetch($database);
+        $missed = Query::delete('product')->where('name', 'cable')->fetch($database);
+
+        $this->assertSame([3, 1, 2, 0], [$inserted, $updated, $deleted, $missed]);
+    }
+
+    #[DataProvider('getDatabases')]
+    public function testASelectOnlyTerminalRefusesAWriteQuery(Database $database)
+    {
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('first() reads rows, it cannot run on a delete query');
+
+        Query::delete('product')->where('name', 'screen')->first($database);
+    }
+
+    public function testMySQLCountsChangedRowsUnlessToldToCountMatchedOnes()
+    {
+        $countUnchangedUpdate = function (array $pdoOptions): int {
+            $database = new Database(
+                'mysql',
+                'mysql',
+                '127.0.0.1',
+                (int) env('CUBE_TEST_MYSQL_PORT', 9901),
+                'root',
+                env('CUBE_TEST_DATABASE_PASSWORD', 'root'),
+                pdoOptions: $pdoOptions
+            );
+            $database->exec('CREATE TEMPORARY TABLE label (name VARCHAR(20))');
+            $database->exec("INSERT INTO label VALUES ('screen')");
+
+            return Query::update('label')->set('name', 'screen')->fetch($database);
+        };
+
+        $this->assertSame(0, $countUnchangedUpdate([]));
+        $this->assertSame(1, $countUnchangedUpdate([Mysql::ATTR_FOUND_ROWS => true]));
     }
 
     /** A PDO given as is skipped the DSN charset : with a multi-byte charset such as gbk, PDO::quote() can be bypassed. */

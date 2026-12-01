@@ -44,6 +44,8 @@ abstract class DatabaseAdapter
         'DATE' => ModelField::DATE,
         'DATETIME' => ModelField::DATETIME,
         'TIMESTAMP' => ModelField::TIMESTAMP,
+        'JSON' => ModelField::JSON,
+        'JSONB' => ModelField::JSONB,
         // Postgres types starting like a known one : without them, an interval would be an integer
         'INTERVAL' => ModelField::STRING,
         'INT4RANGE' => ModelField::STRING,
@@ -161,6 +163,23 @@ abstract class DatabaseAdapter
             $expression = "({$expression})";
 
         $field->defaultExpression($expression);
+    }
+
+    protected function applyDefaultLiteral(ModelField $field, ?string $literal): void
+    {
+        if (null === $literal)
+            return;
+        $field->default($field->holdsADate() ? $literal : $field->fromStorage($literal));
+    }
+
+    protected function unquoteLiteral(string $literal): ?string
+    {
+        // A quoted literal where '' escapes a quote, optionally cast by PostgreSQL ('none'::character varying)
+        if (preg_match("/^'((?:[^']|'')*)'(::.+)?$/s", $literal, $matches))
+            return str_replace("''", "'", $matches[1]);
+        $isNull = 0 === strcasecmp($literal, 'NULL') || str_starts_with(strtoupper($literal), 'NULL::');
+
+        return $isNull ? null : $literal;
     }
 
     protected function getModelFieldType(string $sqlType): string

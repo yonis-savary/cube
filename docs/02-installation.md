@@ -66,6 +66,7 @@ Read them with `Cube\env()`, from your configuration files only (see
 env=debug
 # Printed by php do key:generate
 APP_KEY=...
+APP_TIMEZONE=Europe/Paris
 DB_HOST=mysql
 DB_PASSWORD=abc!def
 ```

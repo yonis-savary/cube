@@ -16,6 +16,7 @@ use Cube\Web\Http\Request;
 use Cube\Web\Http\Response;
 use Cube\Web\Http\StatusCode;
 use PHPUnit\Framework\TestCase;
+use React\Http\Message\Response as ReactResponse;
 
 /**
  * @internal
@@ -311,6 +312,16 @@ class ResponseTest extends TestCase
         $this->assertEquals(StatusCode::CREATED, $psrResponse->getStatusCode());
         $this->assertEquals('application/json', $psrResponse->getHeaderLine('content-type'));
         $this->assertEquals('{"name":"screen"}', (string) $psrResponse->getBody());
+    }
+
+    public function testFromPsrResponseCarriesStatusHeadersAndBody()
+    {
+        $response = Response::fromPsrResponse(new ReactResponse(StatusCode::CREATED, ['Content-Type' => 'application/json', 'Vary' => ['Origin', 'Accept']], '{"name":"screen"}'));
+
+        $this->assertEquals(StatusCode::CREATED, $response->getStatusCode());
+        $this->assertEquals('application/json', $response->getHeader('content-type'));
+        $this->assertEquals('Origin, Accept', $response->getHeader('vary'));
+        $this->assertEquals(['name' => 'screen'], $response->getJSON());
     }
 
     public function testToPsrResponseKeepsExplicitCorsHeaders()

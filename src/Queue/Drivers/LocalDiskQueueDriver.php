@@ -4,6 +4,7 @@ namespace Cube\Queue\Drivers;
 
 use Cube\Data\Bunch;
 use Cube\Env\Storage;
+use Cube\Queue\QueuedItem;
 
 class LocalDiskQueueDriver extends BasicQueueDriver
 {
@@ -26,7 +27,7 @@ class LocalDiskQueueDriver extends BasicQueueDriver
             : null;
     }
 
-    public function next(): ?array
+    public function next(): ?QueuedItem
     {
         $storage = $this->getStorage();
 
@@ -38,6 +39,10 @@ class LocalDiskQueueDriver extends BasicQueueDriver
             return null;
         }
 
+        // Files are named after the microsecond they become available at, and listed in that order
+        $isDue = (int) basename($toProcess) <= (int) (microtime(true) * 1_000_000);
+        if (!$isDue)
+            return null;
         if (!$locked = self::lockFile($toProcess)) {
             return null;
         }
@@ -47,9 +52,7 @@ class LocalDiskQueueDriver extends BasicQueueDriver
 
         if ('' === $content)
             return null;
-        $element = unserialize($content);
-
-        return is_array($element) ? $element : null;
+        return QueuedItem::fromStored(unserialize($content));
     }
 
     public function flush(): void
@@ -59,17 +62,17 @@ class LocalDiskQueueDriver extends BasicQueueDriver
         ;
     }
 
-    public function push(array $args): void
+    public function push(QueuedItem $item): void
     {
         $storage = $this->getStorage();
         $name = sprintf(
             '%020d-%s',
-            (int) (microtime(true) * 1_000_000),
+            (int) ($item->availableAt * 1_000_000),
             random_bytes(8) |> bin2hex(...)
         );
 
         // Written under a locked name first : a worker must never read a file still being written
-        $storage->write("#{$name}", serialize($args));
+        $storage->write("#{$name}", serialize($item));
         rename($storage->path("#{$name}"), $storage->path($name));
     }
 }

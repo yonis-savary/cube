@@ -40,6 +40,7 @@ class ToTypes extends Command
             ModelField::DATE => 'Date',
             ModelField::DATETIME => 'Date',
             ModelField::TIMESTAMP => 'Date',
+            ModelField::JSON, ModelField::JSONB => 'unknown',
         };
 
         $nullableStr = ($field->nullable && (!$field->autoIncrement)) ? '?' : '';

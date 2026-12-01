@@ -25,6 +25,7 @@ abstract class SQLPlan extends Plan
             ModelField::DATE => 'DATE',
             ModelField::DATETIME => 'DATETIME',
             ModelField::TIMESTAMP => 'TIMESTAMP',
+            ModelField::JSON, ModelField::JSONB => 'JSON',
         };
     }
 
@@ -55,7 +56,7 @@ abstract class SQLPlan extends Plan
     {
         return $field->defaultIsExpression
             ? $field->default
-            : $this->database->build('{}', [$field->default]);
+            : $this->database->build('{}', [$field->format($field->default)]);
     }
 
     protected function getOnDeleteClause(?string $deleteBehavior): string

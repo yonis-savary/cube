@@ -25,17 +25,19 @@ class SQLite extends SQLPlan
         return ' AUTOINCREMENT';
     }
 
-    public function transaction(callable $callback): ?\Throwable
+    public function transaction(callable $callback): mixed
     {
         $enforced = $this->areForeignKeysEnforced();
         $this->database->exec('PRAGMA foreign_keys = OFF');
 
         try {
             return parent::transaction(function () use ($callback, $enforced) {
-                $callback($this->database);
+                $value = $callback($this->database);
 
                 if ($enforced)
                     $this->assertForeignKeysHold();
+
+                return $value;
             });
         } finally {
             if ($enforced)
@@ -153,8 +155,7 @@ class SQLite extends SQLPlan
         $this->assertTableExists($table);
 
         if (!$this->database->getConnection()->inTransaction()) {
-            if ($error = $this->transaction(fn () => $this->copyTable($table, $transform, $droppedColumn)))
-                throw $error;
+            $this->transaction(fn () => $this->copyTable($table, $transform, $droppedColumn));
             return;
         }
 

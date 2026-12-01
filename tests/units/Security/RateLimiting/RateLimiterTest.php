@@ -2,6 +2,7 @@
 
 namespace Cube\Tests\Units\Security\RateLimiting;
 
+use Cube\Data\Bunch;
 use Cube\Env\Cache;
 use Cube\Env\Cache\CacheConfiguration;
 use Cube\Env\Cache\LocalDiskCache\LocalDiskCache;
@@ -10,8 +11,10 @@ use Cube\Security\RateLimiting\Exceptions\RateLimitTimeoutException;
 use Cube\Tests\Units\Env\Classes\HasTemporaryStorage;
 use Cube\Tests\Units\Security\Classes\FakeClock;
 use Cube\Tests\Units\Security\Classes\TenPerMinuteRateLimiter;
+use Cube\Utils\Path;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Process\Process;
 
 /**
  * @internal
@@ -55,6 +58,25 @@ class RateLimiterTest extends TestCase
         $this->assertFalse($refused->allowed);
         $this->assertSame(0, $refused->remaining);
         $this->assertTrue($limiter->attempt('another-client')->allowed);
+    }
+
+    #[DataProvider('getDrivers')]
+    public function testConcurrentProcessesNeverExceedTheLimit(string $driver)
+    {
+        $cacheName = 'redis' === $driver ? uniqid('cube-test-') : basename($this->storage->getRoot());
+        $script = Path::join(__DIR__, '..', '..', '..', 'rate-limiter-attempts.php');
+
+        $processes = Bunch::range(8)->map(fn () => new Process([PHP_BINARY, $script, $driver, $cacheName, '5']))->get();
+        foreach ($processes as $process)
+            $process->start();
+
+        $allowed = 0;
+        foreach ($processes as $process) {
+            $this->assertSame(0, $process->wait(), $process->getErrorOutput());
+            $allowed += (int) $process->getOutput();
+        }
+
+        $this->assertSame(10, $allowed);
     }
 
     public static function getDrivers(): array

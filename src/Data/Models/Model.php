@@ -37,7 +37,9 @@ abstract class Model extends EventDispatcher
         if ($data instanceof Model)
             $data = $data->toArray();
 
-        $modelData = array_intersect_key($data, static::fields()) |> array_filter(?, fn ($value) => !is_array($value));
+        $fields = static::fields();
+        $modelData = array_intersect_key($data, $fields)
+            |> array_filter(?, fn ($value, $name) => !is_array($value) || $fields[$name]->holdsJson(), ARRAY_FILTER_USE_BOTH);
 
         $hydratedData = [];
         foreach ($modelData as $name => $value)
@@ -123,14 +125,15 @@ abstract class Model extends EventDispatcher
     }
 
     /**
-     * @return Query<static>
+     * @return Query<static,list<static>>
      */
     public static function select(array $with = []): Query
     {
         $table = static::table();
         $query = Query::select($table)->withBaseModel(static::class);
         foreach (static::fields() as $field) {
-            $query->selectField($field->name, $table, null, static::class);
+            // A stored JSON or time reads differently from an assigned one : converted on read only, as hydrate() runs on every assignment
+            $query->selectField($field->name, $table, null, static::class, $field->isConvertedFromStorage() ? $field : null);
         }
 
         if (count($with))
@@ -140,7 +143,7 @@ abstract class Model extends EventDispatcher
     }
 
     /**
-     * @return Query<static>
+     * @return Query<static,int>
      */
     public static function update(): Query
     {
@@ -218,7 +221,7 @@ abstract class Model extends EventDispatcher
     }
 
     /**
-     * @return Query<static>
+     * @return Query<static,int>
      */
     public static function insert(): Query
     {
@@ -354,7 +357,6 @@ abstract class Model extends EventDispatcher
 
         if ($created)
             return self::insertArray(array_merge($data, $extrasProperties), $database);
-
         foreach ($extrasProperties as $key => $value)
             $model->{$key} = $value;
 
@@ -362,7 +364,7 @@ abstract class Model extends EventDispatcher
     }
 
     /**
-     * @return Query<static>
+     * @return Query<static,int>
      */
     public static function delete(): Query
     {
@@ -643,7 +645,8 @@ abstract class Model extends EventDispatcher
 
         static::delete()
             ->whereAssoc($data)
-            ->first($database)
+            ->limit(1)
+            ->fetch($database)
         ;
 
         $this->persisted = false;

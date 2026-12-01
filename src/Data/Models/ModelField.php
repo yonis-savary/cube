@@ -21,6 +21,10 @@ class ModelField
     public const DATE = 'DATE';
     public const DATETIME = 'DATETIME';
     public const TIMESTAMP = 'TIMESTAMP';
+    public const JSON = 'JSON';
+    public const JSONB = 'JSONB';
+
+    public const JSON_ENCODE_FLAGS = JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION;
 
     public const ON_DELETE_CASCADE = 'cascade';
     public const ON_DELETE_SET_NULL = 'set_null';
@@ -34,6 +38,8 @@ class ModelField
         self::DATE,
         self::DATETIME,
         self::TIMESTAMP,
+        self::JSON,
+        self::JSONB,
     ];
 
     public string $type = self::STRING;
@@ -102,6 +108,16 @@ class ModelField
     public static function timestamp(string $name)
     {
         return (new self($name))->type(self::TIMESTAMP);
+    }
+
+    public static function json(string $name): self
+    {
+        return (new self($name))->type(self::JSON);
+    }
+
+    public static function jsonb(string $name): self
+    {
+        return (new self($name))->type(self::JSONB);
     }
 
     public function __construct(
@@ -303,22 +319,62 @@ class ModelField
         }
     }
 
+    public function fromStorage(mixed $value): mixed
+    {
+        if (null === $value)
+            return null;
+        if ($this->holdsJson())
+            return json_decode((string) $value, true, flags: JSON_THROW_ON_ERROR);
+        if ($this->holdsATime() && is_string($value))
+            return self::fromStoredTime($value);
+        return $this->parse($value);
+    }
+
+    public function isConvertedFromStorage(): bool
+    {
+        return $this->holdsJson() || $this->holdsATime();
+    }
+
     public function format(mixed $value): mixed
     {
+        if ($this->holdsJson())
+            return null === $value ? null : json_encode($value, self::JSON_ENCODE_FLAGS);
         if (self::BOOLEAN === $this->type)
             return $this->parse($value);
-        // A date read from an output or a request holds an offset : the column stores the time of the application timezone
         if ($this->holdsATime() && is_string($value) && preg_match(Param::RFC3339_DATE_TIME, $value))
-            $value = (new \DateTime($value))->setTimezone(new \DateTimeZone(date_default_timezone_get()));
+            $value = new \DateTimeImmutable($value);
         if (!$value instanceof \DateTimeInterface) {
             return $value;
         }
 
-        return $value->format(self::DATE === $this->type ? 'Y-m-d' : 'Y-m-d H:i:s');
+        return self::DATE === $this->type
+            ? $value->format(Date::FORMAT)
+            : self::toStoredTime($value);
+    }
+
+    public static function toStoredTime(\DateTimeInterface $value, ?DateTimeConfiguration $configuration = null): string
+    {
+        $configuration ??= DateTimeConfiguration::resolve();
+
+        return \DateTimeImmutable::createFromInterface($value)
+            ->setTimezone($configuration->getStorageTimezone())
+            ->format('Y-m-d H:i:s')
+        ;
+    }
+
+    public static function fromStoredTime(string $value, ?DateTimeConfiguration $configuration = null): \DateTimeImmutable
+    {
+        $configuration ??= DateTimeConfiguration::resolve();
+
+        return new \DateTimeImmutable($value, $configuration->getStorageTimezone())
+            ->setTimezone(new \DateTimeZone(date_default_timezone_get()))
+        ;
     }
 
     public function toOutput(mixed $value, ?string $dateTimeFormat = null): mixed
     {
+        if ($this->holdsJson())
+            return $value;
         if (!$this->holdsATime() || null === $value)
             return $this->format($value);
         $dateTimeFormat ??= DateTimeConfiguration::resolve()->outputFormat;
@@ -344,6 +400,11 @@ class ModelField
     public function holdsATime(): bool
     {
         return in_array($this->type, [self::DATETIME, self::TIMESTAMP], true);
+    }
+
+    public function holdsJson(): bool
+    {
+        return in_array($this->type, [self::JSON, self::JSONB], true);
     }
 
     public function holdsADate(): bool
@@ -378,6 +439,7 @@ class ModelField
             self::DATE => Param::date($nullable),
             self::DATETIME => Param::datetime($nullable),
             self::TIMESTAMP => Param::datetime($nullable),
+            self::JSON, self::JSONB => (new Param($nullable))->withMetadata([Rule::META_TYPE => 'any']),
             default => Param::string(true, $nullable),
         };
     }

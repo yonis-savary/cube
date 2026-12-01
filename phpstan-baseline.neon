@@ -967,13 +967,13 @@ parameters:
 			path: src/Data/Database/Builders/QueryBuilder.php
 
 		-
-			message: '#^Method Cube\\Data\\Database\\Builders\\QueryBuilder\:\:build\(\) has parameter \$query with generic class Cube\\Data\\Database\\Query but does not specify its types\: TModel$#'
+			message: '#^Method Cube\\Data\\Database\\Builders\\QueryBuilder\:\:build\(\) has parameter \$query with generic class Cube\\Data\\Database\\Query but does not specify its types\: TModel, TResult$#'
 			identifier: missingType.generics
 			count: 1
 			path: src/Data/Database/Builders/QueryBuilder.php
 
 		-
-			message: '#^Method Cube\\Data\\Database\\Builders\\QueryBuilder\:\:count\(\) has parameter \$query with generic class Cube\\Data\\Database\\Query but does not specify its types\: TModel$#'
+			message: '#^Method Cube\\Data\\Database\\Builders\\QueryBuilder\:\:count\(\) has parameter \$query with generic class Cube\\Data\\Database\\Query but does not specify its types\: TModel, TResult$#'
 			identifier: missingType.generics
 			count: 1
 			path: src/Data/Database/Builders/QueryBuilder.php
@@ -1003,13 +1003,7 @@ parameters:
 			path: src/Data/Database/Builders/QueryBuilder.php
 
 		-
-			message: '#^PHPDoc tag @param has invalid value \(\\Closure\(Database\) \$callback\)\: Unexpected token "\(", expected variable at offset 26 on line 2$#'
-			identifier: phpDoc.parseError
-			count: 1
-			path: src/Data/Database/Builders/QueryBuilder.php
-
-		-
-			message: '#^Property Cube\\Data\\Database\\Builders\\QueryBuilder\:\:\$query with generic class Cube\\Data\\Database\\Query does not specify its types\: TModel$#'
+			message: '#^Property Cube\\Data\\Database\\Builders\\QueryBuilder\:\:\$query with generic class Cube\\Data\\Database\\Query does not specify its types\: TModel, TResult$#'
 			identifier: missingType.generics
 			count: 1
 			path: src/Data/Database/Builders/QueryBuilder.php
@@ -1053,12 +1047,6 @@ parameters:
 		-
 			message: '#^Method Cube\\Data\\Database\\Database\:\:withContext\(\) has parameter \$context with no value type specified in iterable type array\.$#'
 			identifier: missingType.iterableValue
-			count: 1
-			path: src/Data/Database/Database.php
-
-		-
-			message: '#^PHPDoc tag @param has invalid value \(\\Closure\(Database\) \$callback\)\: Unexpected token "\(", expected variable at offset 26 on line 2$#'
-			identifier: phpDoc.parseError
 			count: 1
 			path: src/Data/Database/Database.php
 
@@ -1447,13 +1435,13 @@ parameters:
 			path: src/Data/Database/Query.php
 
 		-
-			message: '#^Generic type Cube\\Data\\Bunch\<int, mixed\> in PHPDoc tag @param for parameter \$callback does not specify all template types of class Cube\\Data\\Bunch\: TKey, TValue, TNullableCallback, TCallbacks, TNullableCallbacks$#'
+			message: '#^Generic type Cube\\Data\\Bunch\<int, Cube\\Data\\Models\\Model\> in PHPDoc tag @param for parameter \$callback does not specify all template types of class Cube\\Data\\Bunch\: TKey, TValue, TNullableCallback, TCallbacks, TNullableCallbacks$#'
 			identifier: generics.lessTypes
 			count: 1
 			path: src/Data/Database/Query.php
 
 		-
-			message: '#^Generic type Cube\\Data\\Bunch\<int, mixed\> in PHPDoc tag @return does not specify all template types of class Cube\\Data\\Bunch\: TKey, TValue, TNullableCallback, TCallbacks, TNullableCallbacks$#'
+			message: '#^Generic type Cube\\Data\\Bunch\<int, Cube\\Data\\Models\\Model\> in PHPDoc tag @return does not specify all template types of class Cube\\Data\\Bunch\: TKey, TValue, TNullableCallback, TCallbacks, TNullableCallbacks$#'
 			identifier: generics.lessTypes
 			count: 1
 			path: src/Data/Database/Query.php
@@ -1465,8 +1453,8 @@ parameters:
 			path: src/Data/Database/Query.php
 
 		-
-			message: '#^Method Cube\\Data\\Database\\Query\:\:delete\(\) return type with generic class Cube\\Data\\Database\\Query does not specify its types\: TModel$#'
-			identifier: missingType.generics
+			message: '#^Method Cube\\Data\\Database\\Query\:\:delete\(\) should return Cube\\Data\\Database\\Query\<Cube\\Data\\Models\\DummyModel, int\> but returns Cube\\Data\\Database\\Query\<Cube\\Data\\Models\\Model, int\|list\<TModel of Cube\\Data\\Models\\Model\>\>\.$#'
+			identifier: return.type
 			count: 1
 			path: src/Data/Database/Query.php
 
@@ -1477,7 +1465,7 @@ parameters:
 			path: src/Data/Database/Query.php
 
 		-
-			message: '#^Method Cube\\Data\\Database\\Query\:\:exploreTree\(\) return type with generic class Cube\\Data\\Database\\Query does not specify its types\: TModel$#'
+			message: '#^Method Cube\\Data\\Database\\Query\:\:exploreTree\(\) return type with generic class Cube\\Data\\Database\\Query does not specify its types\: TModel, TResult$#'
 			identifier: missingType.generics
 			count: 1
 			path: src/Data/Database/Query.php
@@ -1489,8 +1477,8 @@ parameters:
 			path: src/Data/Database/Query.php
 
 		-
-			message: '#^Method Cube\\Data\\Database\\Query\:\:insert\(\) return type with generic class Cube\\Data\\Database\\Query does not specify its types\: TModel$#'
-			identifier: missingType.generics
+			message: '#^Method Cube\\Data\\Database\\Query\:\:insert\(\) should return Cube\\Data\\Database\\Query\<Cube\\Data\\Models\\DummyModel, int\> but returns Cube\\Data\\Database\\Query\<Cube\\Data\\Models\\Model, int\|list\<TModel of Cube\\Data\\Models\\Model\>\>\.$#'
+			identifier: return.type
 			count: 1
 			path: src/Data/Database/Query.php
 
@@ -1501,14 +1489,14 @@ parameters:
 			path: src/Data/Database/Query.php
 
 		-
-			message: '#^Method Cube\\Data\\Database\\Query\:\:select\(\) return type with generic class Cube\\Data\\Database\\Query does not specify its types\: TModel$#'
-			identifier: missingType.generics
+			message: '#^Method Cube\\Data\\Database\\Query\:\:select\(\) should return Cube\\Data\\Database\\Query\<Cube\\Data\\Models\\DummyModel, list\<Cube\\Data\\Models\\DummyModel\>\> but returns Cube\\Data\\Database\\Query\<Cube\\Data\\Models\\Model, int\|list\<TModel of Cube\\Data\\Models\\Model\>\>\.$#'
+			identifier: return.type
 			count: 1
 			path: src/Data/Database/Query.php
 
 		-
-			message: '#^Method Cube\\Data\\Database\\Query\:\:update\(\) return type with generic class Cube\\Data\\Database\\Query does not specify its types\: TModel$#'
-			identifier: missingType.generics
+			message: '#^Method Cube\\Data\\Database\\Query\:\:update\(\) should return Cube\\Data\\Database\\Query\<Cube\\Data\\Models\\DummyModel, int\> but returns Cube\\Data\\Database\\Query\<Cube\\Data\\Models\\Model, int\|list\<TModel of Cube\\Data\\Models\\Model\>\>\.$#'
+			identifier: return.type
 			count: 1
 			path: src/Data/Database/Query.php
 
@@ -1519,13 +1507,13 @@ parameters:
 			path: src/Data/Database/Query.php
 
 		-
-			message: '#^Method Cube\\Data\\Database\\Query\:\:whereGroup\(\) has parameter \$groupBuilder with generic class Cube\\Data\\Database\\Query but does not specify its types\: TModel$#'
+			message: '#^Method Cube\\Data\\Database\\Query\:\:whereGroup\(\) has parameter \$groupBuilder with generic class Cube\\Data\\Database\\Query but does not specify its types\: TModel, TResult$#'
 			identifier: missingType.generics
 			count: 1
 			path: src/Data/Database/Query.php
 
 		-
-			message: '#^Method Cube\\Data\\Database\\Query\:\:whereGroup\(\) return type with generic class Cube\\Data\\Database\\Query does not specify its types\: TModel$#'
+			message: '#^Method Cube\\Data\\Database\\Query\:\:whereGroup\(\) return type with generic class Cube\\Data\\Database\\Query does not specify its types\: TModel, TResult$#'
 			identifier: missingType.generics
 			count: 1
 			path: src/Data/Database/Query.php
@@ -1537,7 +1525,7 @@ parameters:
 			path: src/Data/Database/Query.php
 
 		-
-			message: '#^Method Cube\\Data\\Database\\Query\:\:whereIn\(\) has parameter \$value with generic class Cube\\Data\\Database\\Query but does not specify its types\: TModel$#'
+			message: '#^Method Cube\\Data\\Database\\Query\:\:whereIn\(\) has parameter \$value with generic class Cube\\Data\\Database\\Query but does not specify its types\: TModel, TResult$#'
 			identifier: missingType.generics
 			count: 1
 			path: src/Data/Database/Query.php
@@ -1549,7 +1537,7 @@ parameters:
 			path: src/Data/Database/Query.php
 
 		-
-			message: '#^Method Cube\\Data\\Database\\Query\:\:whereIn\(\) return type with generic class Cube\\Data\\Database\\Query does not specify its types\: TModel$#'
+			message: '#^Method Cube\\Data\\Database\\Query\:\:whereIn\(\) return type with generic class Cube\\Data\\Database\\Query does not specify its types\: TModel, TResult$#'
 			identifier: missingType.generics
 			count: 1
 			path: src/Data/Database/Query.php
@@ -1561,7 +1549,7 @@ parameters:
 			path: src/Data/Database/Query.php
 
 		-
-			message: '#^Method Cube\\Data\\Database\\Query\:\:whereNotIn\(\) has parameter \$value with generic class Cube\\Data\\Database\\Query but does not specify its types\: TModel$#'
+			message: '#^Method Cube\\Data\\Database\\Query\:\:whereNotIn\(\) has parameter \$value with generic class Cube\\Data\\Database\\Query but does not specify its types\: TModel, TResult$#'
 			identifier: missingType.generics
 			count: 1
 			path: src/Data/Database/Query.php
@@ -1573,19 +1561,19 @@ parameters:
 			path: src/Data/Database/Query.php
 
 		-
-			message: '#^Method Cube\\Data\\Database\\Query\:\:whereNotIn\(\) return type with generic class Cube\\Data\\Database\\Query does not specify its types\: TModel$#'
+			message: '#^Method Cube\\Data\\Database\\Query\:\:whereNotIn\(\) return type with generic class Cube\\Data\\Database\\Query does not specify its types\: TModel, TResult$#'
 			identifier: missingType.generics
 			count: 1
 			path: src/Data/Database/Query.php
 
 		-
-			message: '#^Method Cube\\Data\\Database\\Query\:\:with\(\) return type with generic class Cube\\Data\\Database\\Query does not specify its types\: TModel$#'
+			message: '#^Method Cube\\Data\\Database\\Query\:\:with\(\) return type with generic class Cube\\Data\\Database\\Query does not specify its types\: TModel, TResult$#'
 			identifier: missingType.generics
 			count: 1
 			path: src/Data/Database/Query.php
 
 		-
-			message: '#^Method Cube\\Data\\Database\\Query\:\:withBaseModel\(\) return type with generic class Cube\\Data\\Database\\Query does not specify its types\: TModel$#'
+			message: '#^Method Cube\\Data\\Database\\Query\:\:withBaseModel\(\) return type with generic class Cube\\Data\\Database\\Query does not specify its types\: TModel, TResult$#'
 			identifier: missingType.generics
 			count: 1
 			path: src/Data/Database/Query.php
@@ -1599,12 +1587,6 @@ parameters:
 		-
 			message: '#^PHPDoc tag @param has invalid value \(\\Closure\(self\<TModel\>\)  \$callback\)\: Unexpected token "\(", expected variable at offset 26 on line 2$#'
 			identifier: phpDoc.parseError
-			count: 1
-			path: src/Data/Database/Query.php
-
-		-
-			message: '#^PHPDoc tag @return with type TModel\|null is not subtype of native type Cube\\Data\\Models\\Model\|null\.$#'
-			identifier: return.phpDocType
 			count: 1
 			path: src/Data/Database/Query.php
 
@@ -1748,12 +1730,6 @@ parameters:
 
 		-
 			message: '#^Method Cube\\Data\\Models\\Model\:\:insertArray\(\) should return static\(Cube\\Data\\Models\\Model\) but returns Cube\\Data\\Models\\Model\.$#'
-			identifier: return.type
-			count: 1
-			path: src/Data/Models/Model.php
-
-		-
-			message: '#^Method Cube\\Data\\Models\\Model\:\:last\(\) should return static\(Cube\\Data\\Models\\Model\)\|null but returns Cube\\Data\\Models\\Model\|null\.$#'
 			identifier: return.type
 			count: 1
 			path: src/Data/Models/Model.php
@@ -3325,13 +3301,13 @@ parameters:
 			path: src/Env/Session/Drivers/DatabaseSession.php
 
 		-
-			message: '#^Method Cube\\Env\\Session\\Drivers\\DatabaseSession\:\:whereAlive\(\) has parameter \$query with generic class Cube\\Data\\Database\\Query but does not specify its types\: TModel$#'
+			message: '#^Method Cube\\Env\\Session\\Drivers\\DatabaseSession\:\:whereAlive\(\) has parameter \$query with generic class Cube\\Data\\Database\\Query but does not specify its types\: TModel, TResult$#'
 			identifier: missingType.generics
 			count: 1
 			path: src/Env/Session/Drivers/DatabaseSession.php
 
 		-
-			message: '#^Method Cube\\Env\\Session\\Drivers\\DatabaseSession\:\:whereAlive\(\) return type with generic class Cube\\Data\\Database\\Query does not specify its types\: TModel$#'
+			message: '#^Method Cube\\Env\\Session\\Drivers\\DatabaseSession\:\:whereAlive\(\) return type with generic class Cube\\Data\\Database\\Query does not specify its types\: TModel, TResult$#'
 			identifier: missingType.generics
 			count: 1
 			path: src/Env/Session/Drivers/DatabaseSession.php
@@ -3515,42 +3491,6 @@ parameters:
 			identifier: missingType.return
 			count: 1
 			path: src/Helpers/scheduler.php
-
-		-
-			message: '#^Method Cube\\Queue\\Drivers\\LocalDiskQueueDriver\:\:next\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Queue/Drivers/LocalDiskQueueDriver.php
-
-		-
-			message: '#^Method Cube\\Queue\\Drivers\\LocalDiskQueueDriver\:\:push\(\) has parameter \$args with no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Queue/Drivers/LocalDiskQueueDriver.php
-
-		-
-			message: '#^Method Cube\\Queue\\Drivers\\QueueDriver\:\:next\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Queue/Drivers/QueueDriver.php
-
-		-
-			message: '#^Method Cube\\Queue\\Drivers\\QueueDriver\:\:push\(\) has parameter \$args with no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Queue/Drivers/QueueDriver.php
-
-		-
-			message: '#^Method Cube\\Queue\\Drivers\\RedisQueue\:\:next\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Queue/Drivers/RedisQueue.php
-
-		-
-			message: '#^Method Cube\\Queue\\Drivers\\RedisQueue\:\:push\(\) has parameter \$args with no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Queue/Drivers/RedisQueue.php
 
 		-
 			message: '#^Method Cube\\Queue\\Queue\:\:alert\(\) has parameter \$context with no value type specified in iterable type array\.$#'
@@ -4899,7 +4839,7 @@ parameters:
 		-
 			message: '#^Unsafe usage of new static\(\)\.$#'
 			identifier: new.static
-			count: 7
+			count: 8
 			path: src/Web/Http/Response.php
 
 		-
@@ -5083,7 +5023,7 @@ parameters:
 			path: src/Web/ModelAPI/ModelAPI.php
 
 		-
-			message: '#^Method Cube\\Web\\ModelAPI\\ModelAPI\:\:makeSearchQuery\(\) has parameter \$query with generic class Cube\\Data\\Database\\Query but does not specify its types\: TModel$#'
+			message: '#^Method Cube\\Web\\ModelAPI\\ModelAPI\:\:makeSearchQuery\(\) has parameter \$query with generic class Cube\\Data\\Database\\Query but does not specify its types\: TModel, TResult$#'
 			identifier: missingType.generics
 			count: 1
 			path: src/Web/ModelAPI/ModelAPI.php

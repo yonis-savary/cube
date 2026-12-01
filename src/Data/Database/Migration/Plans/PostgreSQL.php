@@ -22,9 +22,11 @@ class PostgreSQL extends SQLPlan
     {
         if ($field->isPrimaryKey && $field->autoIncrement)
             return 'SERIAL';
-        return ModelField::DATETIME === $field->type
-            ? 'TIMESTAMP'
-            : parent::getColumnType($field);
+        return match ($field->type) {
+            ModelField::DATETIME => 'TIMESTAMP',
+            ModelField::JSONB => 'JSONB',
+            default => parent::getColumnType($field),
+        };
     }
 
     public function alterColumn(string $table, string $field, ModelField $newProperties)

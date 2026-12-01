@@ -241,6 +241,39 @@ class RequestTest extends TestCase
         $this->assertEquals(['session' => 'xyz'], $request->getCookies());
     }
 
+    public function testToPsrRequestCarriesEveryPart()
+    {
+        $request = new Request('POST', '/products?page=2', [], ['name' => 'screen'], ['X-Token' => 'abc'], [], 'body', '127.0.0.1', ['session' => 'xyz']);
+
+        $psrRequest = $request->toPsrRequest();
+
+        $this->assertEquals('POST', $psrRequest->getMethod());
+        $this->assertEquals('/products', $psrRequest->getUri()->getPath());
+        $this->assertEquals('page=2', $psrRequest->getUri()->getQuery());
+        $this->assertEquals(['page' => '2'], $psrRequest->getQueryParams());
+        $this->assertEquals(['name' => 'screen'], $psrRequest->getParsedBody());
+        $this->assertEquals('abc', $psrRequest->getHeaderLine('X-Token'));
+        $this->assertEquals('body', (string) $psrRequest->getBody());
+        $this->assertEquals('127.0.0.1', $psrRequest->getServerParams()['REMOTE_ADDR']);
+        $this->assertEquals(['session' => 'xyz'], $psrRequest->getCookieParams());
+    }
+
+    public function testARequestSurvivesARoundTripThroughPsr()
+    {
+        $request = new Request('PUT', '/products/4', ['dry' => true], [], ['Content-Type' => 'application/json'], [], '{"name":"screen"}', '10.0.0.1', ['session' => 'xyz']);
+
+        $roundTrip = Request::fromPsrRequest($request->toPsrRequest());
+
+        $this->assertEquals($request->getMethod(), $roundTrip->getMethod());
+        $this->assertEquals($request->getPath(), $roundTrip->getPath());
+        $this->assertSame($request->get(), $roundTrip->get());
+        $this->assertSame($request->post(), $roundTrip->post());
+        $this->assertEquals($request->getHeaders(), $roundTrip->getHeaders());
+        $this->assertEquals($request->getBody(), $roundTrip->getBody());
+        $this->assertEquals($request->getIp(), $roundTrip->getIp());
+        $this->assertEquals($request->getCookies(), $roundTrip->getCookies());
+    }
+
     public function testFromPsrRequestKeepsTheSubclass()
     {
         $request = PriceRequest::fromPsrRequest(new ServerRequest('GET', 'http://localhost/?price=50'));

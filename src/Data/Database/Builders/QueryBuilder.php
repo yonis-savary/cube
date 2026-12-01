@@ -13,7 +13,9 @@ use Cube\Data\Database\Query\Order;
 use Cube\Data\Database\Query\QueryBase;
 use Cube\Data\Database\Query\RawCondition;
 use Cube\Data\Database\Query\UpdateField;
+use Cube\Data\Date;
 use Cube\Data\Models\Model;
+use Cube\Data\Models\ModelField;
 
 abstract class QueryBuilder
 {
@@ -52,8 +54,12 @@ abstract class QueryBuilder
             return $this->prepareString($value->id(), $quote, $database);
         }
 
+        if ($value instanceof Date) {
+            return $this->prepareString($value->format(Date::FORMAT), $quote, $database);
+        }
+
         if ($value instanceof \DateTimeInterface) {
-            return $this->prepareString($value->format('Y-m-d H:i:s'), $quote, $database);
+            return $this->prepareString(ModelField::toStoredTime($value), $quote, $database);
         }
 
         if (is_array($value)) {
@@ -293,7 +299,7 @@ abstract class QueryBuilder
 
         $wrappedQuery = "SELECT COUNT(*) AS __count FROM ({$baseQuery}) AS __base";
 
-        return $database->query($wrappedQuery)[0]['__count'];
+        return (int) ($database->query($wrappedQuery)[0]['__count'] ?? 0);
     }
 
     protected function getJoins(): string
@@ -374,22 +380,6 @@ abstract class QueryBuilder
             $this->getOrders(),
             $this->getLimit()
         );
-    }
-
-    /**
-     * @param \Closure(Database) $callback
-     */
-    public function transaction(callable $callback, Database $database): ?\Throwable
-    {
-        try {
-            $database->exec('BEGIN');
-            $callback($database);
-            $database->exec('COMMIT');
-            return null;
-        } catch (\Throwable $thrown) {
-            $database->exec('ROLLBACK');
-            return $thrown;
-        }
     }
 
     public function hasTable(string $table, Database $database): bool

@@ -49,6 +49,18 @@ small value objects — an id rather than a model, which may have changed by the
 
 Items are processed in the order they were pushed, one at a time per worker.
 
+To make an item available later, give a delay in seconds
+
+```php
+InvoiceReminderQueue::queueIn(3600, $invoice->id);  // processed in an hour at the earliest
+
+// or
+$queue->pushIn(2.5, $invoice->id);
+```
+
+A delayed item waits in the queue without holding the worker : the items behind it are processed in
+the meantime.
+
 ## Dependencies of a queue
 
 `queue()` and the `cube:queue` command build the queue through the
@@ -120,8 +132,41 @@ class InvoiceMailerQueue extends Queue
 }
 ```
 
-Returning `true` for a failure that cannot succeed later makes the item cycle forever : keep it for
-transient errors.
+`onError()` may also return a delay in seconds, to retry the item later rather than right away.
+`$this->attempt()` gives the attempt being processed, `1` the first time, which makes a backoff a
+one-liner
+
+```php
+protected function onError(Throwable $thrown, array $args): bool|float
+{
+    if (!$thrown instanceof MailerUnavailableException)
+        return false;
+
+    return $this->attempt() < 5 ? 2 ** $this->attempt() : false; // 2, 4, 8, 16 seconds, then dropped
+}
+```
+
+Returning `true` or a delay for a failure that cannot succeed later makes the item cycle forever :
+keep it for transient errors, or bound it with `attempt()`.
+
+### Asking to be retried
+
+When the item cannot be processed yet but did not fail (a sandbox is busy, an API answered `429` with
+a `Retry-After`), throw `RetryLater` from `__invoke()` rather than sleeping : the item is pushed back
+with that delay, logged as an information, and the worker moves on
+
+```php
+public function __invoke(int $notificationId): void
+{
+    $response = $this->sender->send($notificationId);
+
+    if (429 === $response->getStatusCode())
+        throw new RetryLater((float) $response->getHeader('retry-after', '1'));
+}
+```
+
+`onError()` is not called for a `RetryLater`. The retry counts as an attempt : check `$this->attempt()`
+before throwing to give up at some point.
 
 ## Choosing where items are stored
 
@@ -142,8 +187,12 @@ class InvoiceMailerQueue extends Queue
 
 | Driver | Stores items in |
 |---|---|
-| `LocalDiskQueueDriver` | one file per item, in `Storage/Queues/<identifier>` — the default |
-| `RedisQueue` | a Redis list |
+| `LocalDiskQueueDriver` | one file per item, in `Storage/Queues/<identifier>`, named after the moment it becomes available — the default |
+| `RedisQueue` | a Redis list, and a sorted set `<identifier>:delayed` for the delayed items |
+
+Both store a `QueuedItem` : the arguments, the attempt number and the moment the item becomes
+available. A driver of your own implements `QueueDriver` : `push(QueuedItem $item)` stores it,
+`next(): ?QueuedItem` gives back an item whose `availableAt` has passed, without waiting.
 
 Each queue gets its own namespace, `Queue::getIdentifier()` (an md5 of the class name), so several
 queues share one directory or one Redis server without colliding. Several workers can process the
@@ -225,10 +274,13 @@ $this->assertFalse($queue->processNext());
 |---|---|
 | `__invoke(...)` | processes one item — required |
 | `getDriver(): QueueDriver` | where items are stored, `LocalDiskQueueDriver` by default |
-| `onError(Throwable $thrown, array $args): bool` | `true` re-pushes the failed item, `false` (default) drops it |
+| `onError(Throwable $thrown, array $args): bool\|float` | `true` re-pushes the failed item, a number re-pushes it after that many seconds, `false` (default) drops it |
+| `attempt(): int` | the attempt being processed, from `__invoke()` or `onError()` |
 | `stopSignals(): array` | signals that stop the worker, `[SIGTERM, SIGINT]` by default |
 | `static queue(...$args)` | builds the queue through the injector and pushes an item |
+| `static queueIn(float $seconds, ...$args)` | same, for an item available after `$seconds` |
 | `push(...$args)` | pushes an item |
+| `pushIn(float $seconds, ...$args)` | pushes an item available after `$seconds` |
 | `processNext(): bool` | processes one item, `false` when the queue was empty or the item failed |
 | `flush()` | empties the queue |
 | `loop(?Logger $attachedLogger = null)` | runs the worker, what `cube:queue` calls |

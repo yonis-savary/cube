@@ -571,6 +571,13 @@ class Response extends HttpMessage
         return $this;
     }
 
+    public static function fromPsrResponse(ResponseInterface $response): static
+    {
+        $headers = array_map(fn (array $values) => implode(', ', $values), $response->getHeaders());
+
+        return new static($response->getStatusCode(), (string) $response->getBody(), $headers);
+    }
+
     public function toPsrResponse(): ResponseInterface
     {
         return new ReactResponse($this->statusCode, $this->headers, $this->getBody());
