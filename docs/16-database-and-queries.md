@@ -359,6 +359,18 @@ Product::select()->whereNotIn('id', $managedByAlice)->fetch();
 Product::select()->where('id', $managedByAlice)->fetch(); // id = (SELECT ...), for a single-row subquery
 ```
 
+An update or a delete can read the table it writes in a subquery, on every driver
+
+```php
+$expired = Query::select('history')->selectField('id', 'history')->where('created_at', $limit, '<', 'history');
+
+History::delete()->whereIn('parent', $expired)->fetch();
+```
+
+MySQL refuses such a subquery (error 1093) : Cube wraps it in a derived table there,
+`(SELECT * FROM (SELECT ...) AS cube_written_table)`, which MySQL runs first. A subquery written by
+hand in `whereRaw()` is left as is.
+
 ### What is escaped, and what is not
 
 Only **values** are escaped. Field names, table names and operators go into the SQL as written, so

@@ -314,6 +314,64 @@ class QueryTest extends TestCase
     }
 
     #[DataProvider('getDatabases')]
+    public function testDeleteWhereInSubQueryOnTheSameTable(Database $database)
+    {
+        $database->asGlobalInstance(function () {
+            $this->insertProducts(4);
+
+            $deleted = Product::delete()
+                ->whereIn('id', Query::select('product')->selectField('id', 'product')->where('name', 'product-2', '>', 'product'))
+                ->fetch()
+            ;
+
+            $this->assertSame(2, $deleted);
+            $this->assertEquals(['product-1', 'product-2'], $this->fetchNames(Product::select()));
+        });
+    }
+
+    #[DataProvider('getDatabases')]
+    public function testUpdateFromASubQueryOnTheSameTable(Database $database)
+    {
+        $database->asGlobalInstance(function () {
+            $this->insertProducts(3);
+
+            Product::update()
+                ->set('name', 'renamed')
+                ->where('id', Query::select('product')->selectExpression('MAX(id)'))
+                ->fetch()
+            ;
+
+            $this->assertEquals(['product-1', 'product-2', 'renamed'], $this->fetchNames(Product::select()));
+        });
+    }
+
+    #[DataProvider('getDatabases')]
+    public function testDeleteWhereANestedSubQueryReadsTheSameTable(Database $database)
+    {
+        $database->asGlobalInstance(function () {
+            $this->insertManagedProducts();
+
+            $productsOfAlice = Query::select('product')
+                ->selectField('id', 'product')
+                ->whereIn('id', $this->productsManagedBy('alice'), 'product')
+            ;
+
+            $deleted = ProductManager::delete()->whereIn('product', $productsOfAlice)->fetch();
+
+            $this->assertSame(2, $deleted);
+            $this->assertEquals(['bob'], Bunch::wrap(ProductManager::select()->fetch())->map(fn (ProductManager $row) => $row->manager)->get());
+        });
+    }
+
+    #[DataProvider('getDatabases')]
+    public function testASubQueryOnAnotherTableIsLeftAsIs(Database $database)
+    {
+        $query = Query::delete('product_manager')->whereIn('product', Query::select('product')->selectField('id', 'product'), 'product_manager');
+
+        $this->assertStringNotContainsString('cube_written_table', $query->build($database));
+    }
+
+    #[DataProvider('getDatabases')]
     public function testWhereInArray(Database $database)
     {
         $database->asGlobalInstance(function () {
