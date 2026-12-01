@@ -61,6 +61,12 @@ change it asks from your application.
   `if ($error = $database->transaction(...))` still runs but now reads the callback's value : switch it
   to `safeTransaction()`, which returns a `TransactionResult` (`isSuccessful`, `value`, `exception`).
   `QueryBuilder::transaction()` is removed.
+- `DATETIME` and `TIMESTAMP` values are stored in UTC : converted when written, by a model as by a
+  `where()` or a `set()`, and back to the application timezone when a model reads them. They were
+  written in the application timezone, and only RFC 3339 strings were converted. An application whose
+  timezone is not UTC either migrates its rows to UTC, or keeps its local times with
+  `new DateTimeConfiguration(storageTimezone: null)`. A raw query answers the stored UTC string :
+  `ModelField::fromStoredTime()` reads it.
 - `Query::fetch()` on an insert, update or delete returns the number of rows written, where it returned
   `[]`. `first()`, `chunk()`, `toBunch()` and `fetchBunch()` throw a `LogicException` on those
   queries : `Model::delete()->...->first()` becomes `->limit(1)->fetch()`. `Query` takes a second
@@ -221,6 +227,9 @@ change it asks from your application.
 - `ModelField::json()` and `ModelField::jsonb()` : a JSON document decoded on read and encoded on save,
   `JSONB` on PostgreSQL for `jsonb()`. `models:generate` reads both column types back.
 - `Request::toPsrRequest()` and `Response::fromPsrResponse()`, the missing directions of the PSR-7 bridge.
+- `DateTimeConfiguration(timezone: ...)` sets the application timezone when the framework loads ; the
+  application skeleton reads it from `APP_TIMEZONE`. `storageTimezone` (`'UTC'`) is the timezone dates
+  are stored in.
 - `DatabaseConfiguration(pdoOptions: [...])` : PDO attributes for the connection Cube opens, such as
   `Pdo\Mysql::ATTR_FOUND_ROWS` to count matched rows on MySQL.
 - Nested transactions : a `transaction()` inside another one runs in a savepoint and only rolls back its

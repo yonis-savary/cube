@@ -122,7 +122,8 @@ without any value at all the query runs exactly as written, a `{}` included.
 | `true` / `false` | `'1'` / `'0'` |
 | an array | a parenthesized list, each element quoted |
 | an enum | its backing value |
-| a `DateTimeInterface` | `'Y-m-d H:i:s'` |
+| a `Cube\Data\Date` | `'Y-m-d'` |
+| any other `DateTimeInterface` | `'Y-m-d H:i:s'`, converted to UTC (see [Timezone](./18-models.md#timezone)) |
 | a `Model` | its primary key |
 
 ```php

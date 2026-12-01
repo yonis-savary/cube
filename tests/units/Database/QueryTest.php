@@ -387,6 +387,28 @@ class QueryTest extends TestCase
     }
 
     #[DataProvider('getDatabases')]
+    public function testAnApplicationTimeMatchesItsUtcStoredValue(Database $database)
+    {
+        $timezone = date_default_timezone_get();
+        date_default_timezone_set('Europe/Paris');
+
+        try {
+            Plan::forDatabase($database)->create('event', [ModelField::id(), ModelField::datetime('starts_at')]);
+            $database->exec("INSERT INTO event (starts_at) VALUES ('2026-12-01 09:00:00')");
+
+            $events = Query::select('event')
+                ->selectField('id', 'event')
+                ->where('starts_at', new \DateTimeImmutable('2026-12-01 10:00:00'), table: 'event')
+                ->fetch($database)
+            ;
+
+            $this->assertCount(1, $events);
+        } finally {
+            date_default_timezone_set($timezone);
+        }
+    }
+
+    #[DataProvider('getDatabases')]
     public function testWhereInArray(Database $database)
     {
         $database->asGlobalInstance(function () {

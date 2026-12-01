@@ -307,8 +307,6 @@ class ModelField
         }
         if ($this->holdsADate())
             return $this->toDateValue($value);
-        if ($this->holdsJson())
-            return json_decode((string) $value, true, flags: JSON_THROW_ON_ERROR);
         switch ($this->type) {
             case self::INTEGER:
                 return (int) $value;
@@ -321,20 +319,56 @@ class ModelField
         }
     }
 
+    public function fromStorage(mixed $value): mixed
+    {
+        if (null === $value)
+            return null;
+        if ($this->holdsJson())
+            return json_decode((string) $value, true, flags: JSON_THROW_ON_ERROR);
+        if ($this->holdsATime() && is_string($value))
+            return self::fromStoredTime($value);
+        return $this->parse($value);
+    }
+
+    public function isConvertedFromStorage(): bool
+    {
+        return $this->holdsJson() || $this->holdsATime();
+    }
+
     public function format(mixed $value): mixed
     {
         if ($this->holdsJson())
             return null === $value ? null : json_encode($value, self::JSON_ENCODE_FLAGS);
         if (self::BOOLEAN === $this->type)
             return $this->parse($value);
-        // A date read from an output or a request holds an offset : the column stores the time of the application timezone
         if ($this->holdsATime() && is_string($value) && preg_match(Param::RFC3339_DATE_TIME, $value))
-            $value = (new \DateTime($value))->setTimezone(new \DateTimeZone(date_default_timezone_get()));
+            $value = new \DateTimeImmutable($value);
         if (!$value instanceof \DateTimeInterface) {
             return $value;
         }
 
-        return $value->format(self::DATE === $this->type ? 'Y-m-d' : 'Y-m-d H:i:s');
+        return self::DATE === $this->type
+            ? $value->format(Date::FORMAT)
+            : self::toStoredTime($value);
+    }
+
+    public static function toStoredTime(\DateTimeInterface $value, ?DateTimeConfiguration $configuration = null): string
+    {
+        $configuration ??= DateTimeConfiguration::resolve();
+
+        return \DateTimeImmutable::createFromInterface($value)
+            ->setTimezone($configuration->getStorageTimezone())
+            ->format('Y-m-d H:i:s')
+        ;
+    }
+
+    public static function fromStoredTime(string $value, ?DateTimeConfiguration $configuration = null): \DateTimeImmutable
+    {
+        $configuration ??= DateTimeConfiguration::resolve();
+
+        return new \DateTimeImmutable($value, $configuration->getStorageTimezone())
+            ->setTimezone(new \DateTimeZone(date_default_timezone_get()))
+        ;
     }
 
     public function toOutput(mixed $value, ?string $dateTimeFormat = null): mixed

@@ -15,6 +15,7 @@ use Cube\Data\Database\Query\RawCondition;
 use Cube\Data\Database\Query\UpdateField;
 use Cube\Data\Date;
 use Cube\Data\Models\Model;
+use Cube\Data\Models\ModelField;
 
 abstract class QueryBuilder
 {
@@ -58,7 +59,7 @@ abstract class QueryBuilder
         }
 
         if ($value instanceof \DateTimeInterface) {
-            return $this->prepareString($value->format('Y-m-d H:i:s'), $quote, $database);
+            return $this->prepareString(ModelField::toStoredTime($value), $quote, $database);
         }
 
         if (is_array($value)) {

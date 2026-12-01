@@ -135,8 +135,8 @@ abstract class Model extends EventDispatcher
         $table = static::table();
         $query = Query::select($table)->withBaseModel(static::class);
         foreach (static::fields() as $field) {
-            // Decoding JSON twice fails : it happens on read only, as hydrate() also runs on every assignment
-            $query->selectField($field->name, $table, null, static::class, $field->holdsJson() ? $field : null);
+            // A stored JSON or time reads differently from an assigned one : converted on read only, as hydrate() runs on every assignment
+            $query->selectField($field->name, $table, null, static::class, $field->isConvertedFromStorage() ? $field : null);
         }
 
         if (count($with))
@@ -360,7 +360,6 @@ abstract class Model extends EventDispatcher
 
         if ($created)
             return self::insertArray(array_merge($data, $extrasProperties), $database);
-
         foreach ($extrasProperties as $key => $value)
             $model->{$key} = $value;
 

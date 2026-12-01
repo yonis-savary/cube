@@ -421,7 +421,7 @@ class Query
 
                 $value = $row[$fieldCount];
                 if ($modelField = $field->modelField) {
-                    $value = $modelField->parse($value);
+                    $value = $modelField->fromStorage($value);
                 }
 
                 $ref->{$column} = $value;

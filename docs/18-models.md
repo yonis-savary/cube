@@ -153,7 +153,7 @@ the model
 |---|---|---|
 | `BOOLEAN` | `bool` (`1`, `true`, `t`, `y`, `yes`, `on` are true), whatever the driver returns | the same `bool` |
 | `DATE` | `Y-m-d`, from a `DateTime` | `Y-m-d` |
-| `DATETIME`, `TIMESTAMP` | `Y-m-d H:i:s`, from a `DateTime` or an RFC 3339 string, in the application timezone | ATOM : `2026-11-27T14:30:00+01:00` |
+| `DATETIME`, `TIMESTAMP` | `Y-m-d H:i:s` in UTC, from a `DateTimeInterface` or an RFC 3339 string, see [Timezone](#timezone) | ATOM : `2026-11-27T14:30:00+01:00` |
 | `JSON`, `JSONB` | `json_encode()` of the value, `null` as SQL `NULL` | the decoded value |
 | other types | as is | as is |
 
@@ -166,6 +166,54 @@ new DateTimeConfiguration(outputFormat: 'Y-m-d H:i:s'), // the format Cube answe
 
 A model copied from another one's `toArray()` holds ATOM strings : saving it writes them back as
 `Y-m-d H:i:s`, so the column keeps one format.
+
+### Timezone
+
+Your application works in its own timezone, the database stores UTC. Set the application timezone
+with `DateTimeConfiguration`, from your `.env`
+
+```php
+new DateTimeConfiguration(timezone: env('APP_TIMEZONE')), // APP_TIMEZONE=Europe/Paris
+```
+
+Cube applies it when the framework loads, before your `Requires/` files, a route or a command run :
+`date()`, `new DateTime()` and every date a model holds use it. Without a `timezone`, PHP's
+`date.timezone` setting applies (UTC in Cube's Docker image). A name that is not a timezone identifier
+(`Europe/Paris`, `UTC`) throws when the framework loads.
+
+A `DATETIME` or `TIMESTAMP` value is converted to UTC when written, by a model as by a `where()` or a
+`set()`, and back to the application timezone when a model reads it
+
+```php
+// APP_TIMEZONE=Europe/Paris
+$meeting->starts_at = '2026-12-01 10:00:00';          // 10:00 in Paris
+$meeting->save();                                     // stored 2026-12-01 09:00:00
+Meeting::find($meeting->id)->starts_at;               // 2026-12-01T10:00:00+01:00
+Meeting::select()->where('starts_at', new DateTimeImmutable('2026-12-01T09:00:00Z'))->fetch(); // found
+```
+
+Storing UTC keeps every instant unique, including the hour a daylight saving change repeats, and
+matches the defaults the database computes itself (`defaultExpression('CURRENT_TIMESTAMP')`), as long
+as its server runs in UTC — SQLite always does. A `DATE` field is a calendar day and is never
+converted.
+
+What is left to you :
+
+- a raw query (`$database->query()`, a `Query` without model) answers the stored UTC string : read
+  it with `ModelField::fromStoredTime()`. A string given to `where()` or `set()` is written as is.
+- a SQL date function groups by UTC days (`DATE(starts_at)`) : prefer bounds computed in PHP, which
+  `where()` converts.
+- an application that stored local times before Cube 0.2.0 keeps them with
+  `new DateTimeConfiguration(storageTimezone: null)`, which stores the application timezone, or
+  migrates its rows to UTC.
+
+For users spread across timezones, keep the instant in UTC and store each user's timezone identifier
+(`Europe/Paris`, not an offset such as `+01:00`, which changes with daylight saving) on their profile.
+Your API answers dates with their offset, so a client displays them in its own timezone ; on the
+server, convert with `$meeting->starts_at->setTimezone(new DateTimeZone($user->timezone))` for an email
+or a rendered view. An appointment set in local time for the future (every Monday at 9:00 in Paris)
+is the exception : store its local time and its timezone identifier, since the rules of a timezone may
+change before it happens.
 
 Date fields are always objects, however the model was made (read from the database, `fromArray()`,
 `fromRequest()`, an assignment) :

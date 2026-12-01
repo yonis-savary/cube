@@ -45,15 +45,41 @@ class ModelFieldTest extends TestCase
     }
 
     /** A model copied from its own toArray(), or a date sent back by a client, carries an offset the column cannot hold. */
-    public function testAnRfc3339DateIsStoredInTheApplicationTimezone()
+    public function testAnRfc3339DateIsStoredInUtc()
     {
-        $expected = (new \DateTime('2026-11-27 13:30:00', new \DateTimeZone('UTC')))
-            ->setTimezone(new \DateTimeZone(date_default_timezone_get()))
-            ->format('Y-m-d H:i:s')
-        ;
+        $this->assertEquals('2026-11-27 13:30:00', ModelField::datetime('sent_at')->format('2026-11-27T14:30:00+01:00'));
+        $this->assertEquals('2026-11-27 13:30:00', ModelField::timestamp('created_at')->format('2026-11-27T13:30:00Z'));
+    }
 
-        $this->assertEquals($expected, ModelField::datetime('sent_at')->format('2026-11-27T14:30:00+01:00'));
-        $this->assertEquals($expected, ModelField::timestamp('created_at')->format('2026-11-27T13:30:00Z'));
+    public function testADateObjectIsStoredInUtc()
+    {
+        $this->assertEquals('2026-11-27 13:30:00', ModelField::datetime('sent_at')->format(new \DateTimeImmutable('2026-11-27T14:30:00+01:00')));
+        $this->assertEquals('2026-11-27 13:30:00', ModelField::timestamp('created_at')->format(new \DateTime('2026-11-27 08:30:00', new \DateTimeZone('America/New_York'))));
+        $this->assertEquals('2026-11-27', ModelField::date('due_on')->format(new \DateTimeImmutable('2026-11-27T23:30:00-05:00')));
+    }
+
+    public function testAStoredTimeIsReadInTheApplicationTimezone()
+    {
+        $timezone = date_default_timezone_get();
+        date_default_timezone_set('Europe/Paris');
+
+        try {
+            $read = ModelField::datetime('sent_at')->fromStorage('2026-11-27 13:30:00');
+
+            $this->assertEquals('2026-11-27T14:30:00+01:00', $read->format(DATE_ATOM));
+            $this->assertEquals('Europe/Paris', $read->getTimezone()->getName());
+        } finally {
+            date_default_timezone_set($timezone);
+        }
+    }
+
+    public function testTheStorageTimezoneIsConfigurable()
+    {
+        $configuration = new DateTimeConfiguration(storageTimezone: 'Europe/Paris');
+        $instant = new \DateTimeImmutable('2026-11-27T13:30:00Z');
+
+        $this->assertEquals('2026-11-27 14:30:00', ModelField::toStoredTime($instant, $configuration));
+        $this->assertEquals($instant, ModelField::fromStoredTime('2026-11-27 14:30:00', $configuration));
     }
 
     public function testADatabaseFormattedDateIsStoredAsIs()
@@ -196,7 +222,7 @@ class ModelFieldTest extends TestCase
         $document = ['name' => 'Élodie', 'url' => 'https://cube.dev/a', 'ratio' => 1.0];
 
         $this->assertEquals('{"name":"Élodie","url":"https://cube.dev/a","ratio":1.0}', $field->format($document));
-        $this->assertSame($document, $field->parse($field->format($document)));
+        $this->assertSame($document, $field->fromStorage($field->format($document)));
         $this->assertSame($document, $field->toOutput($document));
         $this->assertEquals('{}', $field->format((object) []));
         $this->assertEquals('"dark"', $field->format('dark'));
