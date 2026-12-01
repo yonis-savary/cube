@@ -91,9 +91,11 @@ class Postgres extends DatabaseAdapter
             $field->generated();
         }
 
+        $isSequence = ($column['column_default'] ?? '') |> strtolower(...) |> str_starts_with(?, 'nextval(');
+
         if ($this->isDefaultExpression($column['column_default'])) {
             $this->applyDefaultExpression($field, $column['column_default']);
-        } elseif (!str_starts_with(strtolower($column['column_default'] ?? ''), 'nextval(')) {
+        } elseif (!$isSequence) {
             $this->applyDefaultLiteral($field, $this->unquoteLiteral($column['column_default'] ?? 'NULL'));
         }
 
