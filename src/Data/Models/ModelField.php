@@ -110,13 +110,11 @@ class ModelField
         return (new self($name))->type(self::TIMESTAMP);
     }
 
-    /** Decoded into arrays : a stored `{}` reads back as `[]`, write `(object) []` to keep an empty object */
     public static function json(string $name): self
     {
         return (new self($name))->type(self::JSON);
     }
 
-    /** `JSONB` on PostgreSQL, `JSON` on the DBMS that lack it */
     public static function jsonb(string $name): self
     {
         return (new self($name))->type(self::JSONB);
