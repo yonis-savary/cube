@@ -56,6 +56,11 @@ change it asks from your application.
 
 **Data**
 - `SavedModel::$database` is never `null`.
+- `Database::transaction()` and `Plan::transaction()` return the callback's value and rethrow its
+  exception after the rollback, where they returned the `Throwable` (or `null`). Code written
+  `if ($error = $database->transaction(...))` still runs but now reads the callback's value : switch it
+  to `safeTransaction()`, which returns a `TransactionResult` (`isSuccessful`, `value`, `exception`).
+  `QueryBuilder::transaction()` is removed.
 - `make:dto` takes the JSON sample as an argument (a file, an `http(s)` URL or the JSON text) and the
   root class name as `--name`, and only asks for what is missing. The sample must be a JSON object. It
   also writes ISO dates as `?string`, a `keys()` entry for renamed keys only, and no date in the header
@@ -209,6 +214,11 @@ change it asks from your application.
 - `ModelField::defaultExpression('CURRENT_TIMESTAMP')`, a default computed by the database and written
   as is in the `DEFAULT` clause, where `default()` binds a literal. `models:generate` reads them back
   from MySQL, PostgreSQL and SQLite.
+- `ModelField::json()` and `ModelField::jsonb()` : a JSON document decoded on read and encoded on save,
+  `JSONB` on PostgreSQL for `jsonb()`. `models:generate` reads both column types back.
+- Nested transactions : a `transaction()` inside another one runs in a savepoint and only rolls back its
+  own changes. A nested `BEGIN` used to commit the outer transaction on MySQL and PostgreSQL, and fail
+  on SQLite.
 - `TestContext::useTemporaryStorage()`, `Configuration::removeFromCache()`, `Router::cleanCache()`.
 - `CubeTestCase` resets `MockServers` after each test, and `assertModelExists()` works.
 - `php do test` forwards its arguments to PHPUnit and answers its exit code.

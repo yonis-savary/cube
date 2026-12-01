@@ -28,6 +28,20 @@ class DatabaseConnectionTest extends TestCase
     }
 
     #[DataProvider('getServerProviders')]
+    public function testAFailedRollbackKeepsTheCallbackExceptionAsTheCause(DatabaseProvider $provider)
+    {
+        $database = $this->reconnectableDatabase($provider);
+
+        $result = $database->safeTransaction(function () use ($database, $provider) {
+            $this->closeFromTheServer($database, $provider);
+
+            throw new \RuntimeException('Something went wrong');
+        });
+
+        $this->assertEquals('Something went wrong', $result->exception->getMessage());
+    }
+
+    #[DataProvider('getServerProviders')]
     public function testKeepingAliveReconnectsAClosedConnection(DatabaseProvider $provider)
     {
         $database = $this->reconnectableDatabase($provider);

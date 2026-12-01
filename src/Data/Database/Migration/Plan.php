@@ -4,6 +4,7 @@ namespace Cube\Data\Database\Migration;
 
 use Cube\Data\Bunch;
 use Cube\Data\Database\Database;
+use Cube\Data\Database\TransactionResult;
 use Cube\Data\Models\Model;
 use Cube\Data\Models\ModelField;
 use Cube\Utils\Implementations;
@@ -33,10 +34,28 @@ abstract class Plan
         );
     }
 
-    /** @param callable(Database):mixed $callback */
-    public function transaction(callable $callback): ?\Throwable
+    /**
+     * @template TReturn
+     *
+     * @param callable(Database):TReturn $callback
+     *
+     * @return TReturn
+     */
+    public function transaction(callable $callback): mixed
     {
         return $this->database->transaction($callback);
+    }
+
+    /**
+     * @template TReturn
+     *
+     * @param callable(Database):TReturn $callback
+     *
+     * @return TransactionResult<TReturn>
+     */
+    public function safeTransaction(callable $callback): TransactionResult
+    {
+        return TransactionResult::fromCallback(fn () => $this->transaction($callback));
     }
 
     /**

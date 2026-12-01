@@ -19,6 +19,7 @@ class Database
 
     protected bool $dryRunMode = false;
     protected bool $builtFromConnection = false;
+    protected int $transactionDepth = 0;
 
     public function __construct(
         DatabaseDriver|string $driver = DatabaseDriver::SQLite,
@@ -321,11 +322,58 @@ class Database
     }
 
     /**
-     * @param \Closure(Database) $callback
+     * @template TReturn
+     *
+     * @param callable(Database):TReturn $callback
+     *
+     * @return TReturn
      */
-    public function transaction(callable $callback): ?\Throwable
+    public function transaction(callable $callback): mixed
     {
-        return $this->queryBuilder->transaction($callback, $this);
+        $savepoint = $this->transactionDepth || $this->connection->inTransaction()
+            ? "cube_savepoint_{$this->transactionDepth}"
+            : null;
+
+        $this->exec($savepoint ? "SAVEPOINT {$savepoint}" : 'BEGIN');
+        ++$this->transactionDepth;
+
+        try {
+            $value = $callback($this);
+        } catch (\Throwable $thrown) {
+            $this->rollBack($savepoint, $thrown);
+            throw $thrown;
+        } finally {
+            --$this->transactionDepth;
+        }
+
+        $this->exec($savepoint ? "RELEASE SAVEPOINT {$savepoint}" : 'COMMIT');
+
+        return $value;
+    }
+
+    /**
+     * @template TReturn
+     *
+     * @param callable(Database):TReturn $callback
+     *
+     * @return TransactionResult<TReturn>
+     */
+    public function safeTransaction(callable $callback): TransactionResult
+    {
+        return TransactionResult::fromCallback(fn () => $this->transaction($callback));
+    }
+
+    protected function rollBack(?string $savepoint, \Throwable $cause): void
+    {
+        try {
+            $this->exec($savepoint ? "ROLLBACK TO SAVEPOINT {$savepoint}" : 'ROLLBACK');
+        } catch (\Throwable $rollbackError) {
+            // The callback's exception is the cause the caller needs, a failed rollback must not replace it
+            Logger::getInstance()->error('Could not roll back after {cause} : {error}', [
+                'cause' => $cause->getMessage(),
+                'error' => $rollbackError->getMessage(),
+            ]);
+        }
     }
 
     public function dryRun(callable $callback, bool $enableDryRun = true): mixed

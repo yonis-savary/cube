@@ -84,7 +84,7 @@ Each migration goes through two steps
    renaming a table onto an existing one. Any of those — or any other exception thrown by `up()` —
    stops the migration before anything is applied.
 2. **Transaction.** `up()` is called again with the plan of your driver, inside
-   `Plan::transaction()` — `Database::transaction()`, with foreign keys handled around it on SQLite
+   `Plan::safeTransaction()` — `Database::safeTransaction()`, with foreign keys handled around it on SQLite
    (see [SQLite and table rebuilds](#sqlite-and-table-rebuilds)). The migration is recorded as done
    only when it succeeds.
 

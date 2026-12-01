@@ -189,18 +189,51 @@ $database->build('UPDATE product SET name = {}', ['Dale']); // UPDATE product SE
 
 ## Transactions
 
-`transaction()` commits when your callback returns, rolls back when it throws, and **returns** the
-`Throwable` instead of propagating it
+`transaction()` commits when your callback returns and gives back its value. When the callback
+throws, it rolls back and rethrows the exception
 
 ```php
-$error = $database->transaction(function (Database $database) {
-    Product::insertArray(['name' => 'screen']);
-    Product::insertArray(['name' => 'mouse']);
-});
+$order = $database->transaction(function () use ($customerId, $productId) {
+    $order = Order::insertArray(['customer' => $customerId]);
+    OrderLine::insertArray(['order' => $order->id, 'product' => $productId]);
 
-if ($error)
-    return Response::internalServerError();
+    return $order;
+});
 ```
+
+To handle the failure yourself, `safeTransaction()` returns a `TransactionResult` instead of throwing
+
+```php
+$result = $database->safeTransaction(fn () => Product::insertArray(['name' => 'screen']));
+
+if (!$result->isSuccessful) {
+    Logger::getInstance()->error('Could not create the product : {error}', ['error' => $result->exception->getMessage()]);
+    return Response::internalServerError();
+}
+
+return Response::created($result->value);
+```
+
+| `TransactionResult` | |
+|---|---|
+| `isSuccessful` | `true` when the transaction committed |
+| `value` | what the callback returned, `null` on failure |
+| `exception` | the `Throwable` that rolled it back, `null` on success |
+
+A transaction started inside another one runs in a savepoint : when it fails, only its own changes are
+rolled back, and the outer transaction carries on
+
+```php
+$database->transaction(function (Database $database) use ($order) {
+    $order->save();
+
+    // a failed notification does not cancel the order
+    $database->safeTransaction(fn () => Notification::insertArray(['order' => $order->id]));
+});
+```
+
+On MySQL, a schema change (`CREATE TABLE`, `ALTER TABLE`…) commits the current transaction implicitly
+and drops its savepoints : keep it out of a nested transaction.
 
 ## Dry run
 

@@ -376,22 +376,6 @@ abstract class QueryBuilder
         );
     }
 
-    /**
-     * @param \Closure(Database) $callback
-     */
-    public function transaction(callable $callback, Database $database): ?\Throwable
-    {
-        try {
-            $database->exec('BEGIN');
-            $callback($database);
-            $database->exec('COMMIT');
-            return null;
-        } catch (\Throwable $thrown) {
-            $database->exec('ROLLBACK');
-            return $thrown;
-        }
-    }
-
     public function hasTable(string $table, Database $database): bool
     {
         // The table is probed through a failing query, which only fails when executed : dry-run mode is lifted meanwhile
