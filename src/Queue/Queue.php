@@ -9,6 +9,7 @@ use Cube\Env\Logger\HasLogger;
 use Cube\Env\Logger\Logger;
 use Cube\Queue\Drivers\LocalDiskQueueDriver;
 use Cube\Queue\Drivers\QueueDriver;
+use Cube\Queue\Exceptions\RetryLater;
 use Throwable;
 
 /**
@@ -21,10 +22,13 @@ use Throwable;
  * Basic interactions
  * - Push items (static) : `YourQueueClass::queue($customArgs, $customArgs)`
  * - Push items : `$yourQueue->push($customArgs, $customArgs)`
+ * - Push items available later : `YourQueueClass::queueIn($seconds, ...)`, `$yourQueue->pushIn($seconds, ...)`
  * - Launch `php do cube:queue --queue=App\Queues\YourQueueClass`
  *
  * Advanced interactions
- * - Define error behavior: `protected function onError(Throwable $thrown, array $args): bool`
+ * - Retry the item being processed later : `throw new RetryLater($seconds)` from `__invoke`
+ * - Define error behavior: `protected function onError(Throwable $thrown, array $args): bool|float`
+ * - Read the attempt being processed : `$this->attempt()`, from `__invoke` or `onError`
  * - Flush `php do cube:queue --queue=App\Queues\YourQueueClass --flush`
  * - Clear the queue : `$yourQueue->flush()`
  * - Process one element : `$yourQueue->processNext()` (`false` when there was nothing to do)
@@ -38,6 +42,7 @@ abstract class Queue
     protected QueueDriver $driver;
     protected bool $initialized = false;
     protected bool $shouldStop = false;
+    protected ?QueuedItem $currentItem = null;
 
     final public static function getIdentifier(): string
     {
@@ -48,6 +53,12 @@ abstract class Queue
     {
         $instance = Injector::getInstance()->instanciate(static::class);
         $instance->push(...$args);
+    }
+
+    public static function queueIn(float $seconds, mixed ...$args): void
+    {
+        $instance = Injector::getInstance()->instanciate(static::class);
+        $instance->pushIn($seconds, ...$args);
     }
 
     protected function initialize(): void
@@ -75,11 +86,16 @@ abstract class Queue
      * This method shall be called when a exception is raised
      * when processing a queue item.
      *
-     * @return bool On `true`, the system will repush the failed job on queue, otherwise, the job is cancelled
+     * @return bool|float `true` retries the item right away, a number of seconds retries it after that delay, `false` drops it
      */
-    protected function onError(\Throwable $thrown, array $args): bool
+    protected function onError(\Throwable $thrown, array $args): bool|float
     {
         return false;
+    }
+
+    protected function attempt(): int
+    {
+        return $this->currentItem->attempt ?? 1;
     }
 
     public function flush(): void
@@ -94,7 +110,13 @@ abstract class Queue
     public function push(mixed ...$args): void
     {
         $this->initialize();
-        $this->driver->push($args);
+        $this->driver->push(new QueuedItem($args));
+    }
+
+    public function pushIn(float $seconds, mixed ...$args): void
+    {
+        $this->initialize();
+        $this->driver->push(new QueuedItem($args, availableAt: microtime(true) + $seconds));
     }
 
     /**
@@ -104,20 +126,30 @@ abstract class Queue
     {
         $this->initialize();
 
-        if (null === $args = $this->driver->next()) {
+        if (null === $item = $this->driver->next()) {
             return false;
         }
 
+        $this->currentItem = $item;
+
         try {
-            return ($this)(...$args) ?? true;
+            return ($this)(...$item->args) ?? true;
+        } catch (RetryLater $retry) {
+            $this->info('Retrying an item in {delay} seconds, as it asked', ['delay' => $retry->delay]);
+            $this->driver->push($item->toNextAttempt($retry->delay));
+
+            return false;
         } catch (\Throwable $thrown) {
             $this->warning('Caught an exception while processing an item');
             $this->error($thrown->getMessage().' '.$thrown->getFile().'@'.$thrown->getLine());
 
-            if ($this->onError($thrown, $args))
-                $this->driver->push($args);
+            $retryIn = $this->onError($thrown, $item->args);
+            if (false !== $retryIn)
+                $this->driver->push($item->toNextAttempt(true === $retryIn ? 0 : $retryIn));
 
             return false;
+        } finally {
+            $this->currentItem = null;
         }
     }
 

@@ -2,13 +2,16 @@
 
 namespace Cube\Tests\Units\Queue;
 
+use Cube\Env\Storage;
 use Cube\Queue\Drivers\LocalDiskQueueDriver;
 use Cube\Queue\Drivers\QueueDriver;
 use Cube\Queue\Drivers\RedisQueue;
+use Cube\Queue\QueuedItem;
 use Cube\Tests\Units\Queue\Classes\FailingQueue;
 use Cube\Tests\Units\Queue\Classes\GreetingQueue;
 use Cube\Tests\Units\Queue\Classes\LostRedisQueue;
 use Cube\Tests\Units\Queue\Classes\NumberQueue;
+use Cube\Tests\Units\Queue\Classes\RetryingQueue;
 use Cube\Tests\Units\Queue\Classes\SelfStoppingQueue;
 use Cube\Utils\SignedPayload;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -72,9 +75,9 @@ class QueueTest extends TestCase
         $driver->setIdentifier(self::DRIVER_TEST_IDENTIFIER);
         $driver->flush();
 
-        $driver->push(['first', ['nested' => true], 42]);
+        $driver->push(new QueuedItem(['first', ['nested' => true], 42]));
 
-        $this->assertEquals(['first', ['nested' => true], 42], $driver->next());
+        $this->assertEquals(['first', ['nested' => true], 42], $driver->next()->args);
     }
 
     #[DataProvider('getQueueDrivers')]
@@ -83,11 +86,11 @@ class QueueTest extends TestCase
         $driver->setIdentifier(self::DRIVER_TEST_IDENTIFIER);
         $driver->flush();
 
-        $driver->push(['first']);
-        $driver->push(['second']);
+        $driver->push(new QueuedItem(['first']));
+        $driver->push(new QueuedItem(['second']));
 
-        $this->assertEquals(['first'], $driver->next());
-        $this->assertEquals(['second'], $driver->next());
+        $this->assertEquals(['first'], $driver->next()->args);
+        $this->assertEquals(['second'], $driver->next()->args);
     }
 
     #[DataProvider('getQueueDrivers')]
@@ -144,10 +147,116 @@ class QueueTest extends TestCase
         $queue->processNext();
 
         $this->assertEquals(2, $queue->attempts);
+        $this->assertEquals([1, 2], $queue->seenAttempts);
 
         $queue->repushOnError = false;
         $queue->processNext();
         $queue->flush();
+    }
+
+    #[DataProvider('getQueueDrivers')]
+    public function testADelayedItemWaitsWithoutBlockingTheOthers(QueueDriver $driver)
+    {
+        $queue = new NumberQueue($driver);
+        $queue->flush();
+
+        $queue->pushIn(60, 1);
+        $queue->push(2);
+
+        $this->assertTrue($queue->processNext());
+        $this->assertFalse($queue->processNext());
+        $this->assertEquals([2], $queue->numbers);
+
+        $queue->flush();
+    }
+
+    #[DataProvider('getQueueDrivers')]
+    public function testADelayedItemIsProcessedOnceDue(QueueDriver $driver)
+    {
+        $queue = new NumberQueue($driver);
+        $queue->flush();
+
+        $queue->pushIn(0.2, 7);
+
+        $this->assertFalse($queue->processNext());
+        usleep(300_000);
+        $this->assertTrue($queue->processNext());
+        $this->assertEquals([7], $queue->numbers);
+    }
+
+    #[DataProvider('getQueueDrivers')]
+    public function testRetryLaterPushesTheItemBackAfterItsDelay(QueueDriver $driver)
+    {
+        $queue = new RetryingQueue($driver);
+        $queue->flush();
+
+        $queue->push('sandbox-busy');
+
+        $this->assertFalse($queue->processNext());
+        $this->assertFalse($queue->processNext());
+        usleep(300_000);
+        $this->assertTrue($queue->processNext());
+
+        $this->assertEquals([1, 2], $queue->seenAttempts);
+    }
+
+    #[DataProvider('getQueueDrivers')]
+    public function testOnErrorCanDelayTheRetry(QueueDriver $driver)
+    {
+        $queue = new FailingQueue($driver);
+        $queue->flush();
+        $queue->repushOnError = 0.2;
+
+        $queue->push('some-value');
+
+        $queue->processNext();
+        $this->assertFalse($queue->processNext());
+        $this->assertEquals([1], $queue->seenAttempts);
+
+        usleep(300_000);
+        $queue->repushOnError = false;
+        $queue->processNext();
+
+        $this->assertEquals([1, 2], $queue->seenAttempts);
+        $this->assertFalse($queue->processNext());
+    }
+
+    #[DataProvider('getQueueDrivers')]
+    public function testAnItemStoredBeforeQueuedItemIsProcessedAsAFirstAttempt(QueueDriver $driver)
+    {
+        $queue = new NumberQueue($driver);
+        $queue->flush();
+
+        match (true) {
+            $driver instanceof RedisQueue => $this->redis()->rPush(NumberQueue::getIdentifier(), SignedPayload::sign(serialize([5]))),
+            default => Storage::getInstance()->child('Queues')->child(NumberQueue::getIdentifier())->write(sprintf('%020d-legacy', 0), serialize([5])),
+        };
+
+        $this->assertTrue($queue->processNext());
+        $this->assertEquals([5], $queue->numbers);
+    }
+
+    public function testTheStaticEntryPointCanDelayAnItem()
+    {
+        GreetingQueue::$greeted = [];
+
+        $queue = new GreetingQueue();
+        $queue->flush();
+
+        GreetingQueue::queueIn(60, 'Bob');
+
+        $this->assertFalse($queue->processNext());
+        $this->assertEquals([], GreetingQueue::$greeted);
+
+        $queue->flush();
+    }
+
+    protected function redis(): \Redis
+    {
+        $redis = new \Redis();
+        $redis->connect(env('QUEUE_REDIS_HOST'), 6379);
+
+        return $redis;
     }
 
     #[DataProvider('getQueueDrivers')]

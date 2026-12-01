@@ -67,6 +67,9 @@ change it asks from your application.
   timezone is not UTC either migrates its rows to UTC, or keeps its local times with
   `new DateTimeConfiguration(storageTimezone: null)`. A raw query answers the stored UTC string :
   `ModelField::fromStoredTime()` reads it.
+- `QueueDriver` stores a `QueuedItem` (arguments, attempt, availability) : `push(QueuedItem $item)` and
+  `next(): ?QueuedItem` replace `push(array $args)` and `next(): ?array` in a driver of your own.
+  Items already stored as an array of arguments are processed as a first attempt.
 - `Query::fetch()` on an insert, update or delete returns the number of rows written, where it returned
   `[]`. `first()`, `chunk()`, `toBunch()` and `fetchBunch()` throw a `LogicException` on those
   queries : `Model::delete()->...->first()` becomes `->limit(1)->fetch()`. `Query` takes a second
@@ -227,6 +230,10 @@ change it asks from your application.
 - `ModelField::json()` and `ModelField::jsonb()` : a JSON document decoded on read and encoded on save,
   `JSONB` on PostgreSQL for `jsonb()`. `models:generate` reads both column types back.
 - `Request::toPsrRequest()` and `Response::fromPsrResponse()`, the missing directions of the PSR-7 bridge.
+- Delayed and retried queue items : `Queue::queueIn()` / `pushIn()` make an item available later,
+  `throw new RetryLater($seconds)` from `__invoke()` pushes the item back with a delay, `onError()` may
+  return a delay, and `$this->attempt()` gives the attempt being processed. A waiting item no longer
+  holds the worker.
 - `DateTimeConfiguration(timezone: ...)` sets the application timezone when the framework loads ; the
   application skeleton reads it from `APP_TIMEZONE`. `storageTimezone` (`'UTC'`) is the timezone dates
   are stored in.

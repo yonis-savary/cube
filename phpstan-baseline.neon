@@ -3493,42 +3493,6 @@ parameters:
 			path: src/Helpers/scheduler.php
 
 		-
-			message: '#^Method Cube\\Queue\\Drivers\\LocalDiskQueueDriver\:\:next\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Queue/Drivers/LocalDiskQueueDriver.php
-
-		-
-			message: '#^Method Cube\\Queue\\Drivers\\LocalDiskQueueDriver\:\:push\(\) has parameter \$args with no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Queue/Drivers/LocalDiskQueueDriver.php
-
-		-
-			message: '#^Method Cube\\Queue\\Drivers\\QueueDriver\:\:next\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Queue/Drivers/QueueDriver.php
-
-		-
-			message: '#^Method Cube\\Queue\\Drivers\\QueueDriver\:\:push\(\) has parameter \$args with no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Queue/Drivers/QueueDriver.php
-
-		-
-			message: '#^Method Cube\\Queue\\Drivers\\RedisQueue\:\:next\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Queue/Drivers/RedisQueue.php
-
-		-
-			message: '#^Method Cube\\Queue\\Drivers\\RedisQueue\:\:push\(\) has parameter \$args with no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Queue/Drivers/RedisQueue.php
-
-		-
 			message: '#^Method Cube\\Queue\\Queue\:\:alert\(\) has parameter \$context with no value type specified in iterable type array\.$#'
 			identifier: missingType.iterableValue
 			count: 1
