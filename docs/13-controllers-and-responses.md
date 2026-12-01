@@ -268,6 +268,32 @@ A model can have as many resources as it has representations : nothing is picked
 [Model APIs](./19-model-apis.md)), and the API documentation describes it with
 [`#[ResourceResponse]`](./15-api-documentation.md#describing-a-response).
 
+## Exchanging with PSR-7 libraries
+
+A library built on PSR-7 (an SDK's HTTP transport, a ReactPHP server) takes and returns
+`ServerRequestInterface` and `ResponseInterface`. Convert at the boundary, and keep Cube's types
+everywhere else
+
+```php
+public function handle(Request $request): Response
+{
+    $psrResponse = $this->transport->handle($request->toPsrRequest());
+
+    return Response::fromPsrResponse($psrResponse);
+}
+```
+
+| Method | Converts |
+|---|---|
+| `Request::fromPsrRequest($psrRequest)` | a PSR `ServerRequestInterface` into a Cube `Request` (or the subclass you call it on), uploads included |
+| `$request->toPsrRequest()` | a Cube `Request` into a `ServerRequestInterface` : method, path, query, body and its decoded `post()` values, headers, cookies, IP as `REMOTE_ADDR` |
+| `Response::fromPsrResponse($psrResponse)` | a PSR `ResponseInterface` into a Cube `Response` |
+| `$response->toPsrResponse()` | a Cube `Response` into a `ResponseInterface` |
+
+The PSR objects come from `react/http`, which Cube already requires. `toPsrRequest()` leaves the
+uploads out. A header repeated in a PSR message becomes one value joined by `, `, which breaks several
+`Set-Cookie` headers.
+
 ## Large uploads
 
 A file too big for one request is sent in pieces. `LargeUploadManager` gives each transfer an

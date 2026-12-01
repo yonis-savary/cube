@@ -4875,7 +4875,7 @@ parameters:
 		-
 			message: '#^Unsafe usage of new static\(\)\.$#'
 			identifier: new.static
-			count: 7
+			count: 8
 			path: src/Web/Http/Response.php
 
 		-

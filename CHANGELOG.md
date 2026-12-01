@@ -220,6 +220,7 @@ change it asks from your application.
   from MySQL, PostgreSQL and SQLite.
 - `ModelField::json()` and `ModelField::jsonb()` : a JSON document decoded on read and encoded on save,
   `JSONB` on PostgreSQL for `jsonb()`. `models:generate` reads both column types back.
+- `Request::toPsrRequest()` and `Response::fromPsrResponse()`, the missing directions of the PSR-7 bridge.
 - `DatabaseConfiguration(pdoOptions: [...])` : PDO attributes for the connection Cube opens, such as
   `Pdo\Mysql::ATTR_FOUND_ROWS` to count matched rows on MySQL.
 - Nested transactions : a `transaction()` inside another one runs in a savepoint and only rolls back its

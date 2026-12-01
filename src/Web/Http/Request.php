@@ -15,6 +15,7 @@ use Cube\Web\Router\RouterConfiguration;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\UploadedFileInterface;
 use Psr\Log\LoggerInterface;
+use React\Http\Message\ServerRequest;
 
 class Request extends HttpMessage
 {
@@ -138,6 +139,19 @@ class Request extends HttpMessage
             $request->getServerParams()['REMOTE_ADDR'] ?? null,
             $request->getCookieParams()
         );
+    }
+
+    public function toPsrRequest(): ServerRequestInterface
+    {
+        $query = http_build_query($this->get);
+        $uri = '' === $query ? $this->path : "{$this->path}?{$query}";
+        $serverParams = null === $this->ip ? [] : ['REMOTE_ADDR' => $this->ip];
+
+        return new ServerRequest($this->method, $uri, $this->headers, $this->body, serverParams: $serverParams)
+            ->withQueryParams($this->get)
+            ->withParsedBody($this->post)
+            ->withCookieParams($this->cookies)
+        ;
     }
 
     public function param(string $name, mixed $default = null): mixed
