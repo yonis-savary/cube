@@ -93,6 +93,8 @@ class Postgres extends DatabaseAdapter
 
         if ($this->isDefaultExpression($column['column_default'])) {
             $this->applyDefaultExpression($field, $column['column_default']);
+        } elseif (!str_starts_with(strtolower($column['column_default'] ?? ''), 'nextval(')) {
+            $this->applyDefaultLiteral($field, $this->unquoteLiteral($column['column_default'] ?? 'NULL'));
         }
 
         $this->applyReference($table, $field);

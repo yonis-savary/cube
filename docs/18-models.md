@@ -48,7 +48,7 @@ php do models:generate --apis
 
 Everything the generator owns is marked with the `#[Generated]` attribute, and **your own code is
 preserved** : on regeneration, the methods without that attribute are copied over, along with the
-`use` statements of the file and the traits the class uses. So you can safely add behaviour to a
+`use` statements of the file, in their order, and the traits the class uses. So you can safely add behaviour to a
 generated model, as long as you never touch a `#[Generated]` member — change the migration and
 regenerate instead.
 

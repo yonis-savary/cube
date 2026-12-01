@@ -72,6 +72,8 @@ class SQLite extends DatabaseAdapter
         $default = $column['dflt_value'];
         if (null !== $default && (str_starts_with($default, '(') || preg_match('/^CURRENT_(TIMESTAMP|DATE|TIME)$/i', $default))) {
             $this->applyDefaultExpression($field, $default);
+        } else {
+            $this->applyDefaultLiteral($field, $this->unquoteLiteral($default ?? 'NULL'));
         }
 
         $this->applyReference($table, $field);

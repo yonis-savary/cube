@@ -64,6 +64,8 @@ class MySQL extends DatabaseAdapter
             $field->generated();
         } elseif (str_contains($extra, 'default_generated') && null !== $column['Default']) {
             $this->applyDefaultExpression($field, $column['Default']);
+        } else {
+            $this->applyDefaultLiteral($field, $column['Default']);
         }
 
         $this->applyReference($table, $field);

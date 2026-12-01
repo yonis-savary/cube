@@ -4,9 +4,11 @@ namespace Cube\Tests\Units\Database;
 
 use Cube\Data\Bunch;
 use Cube\Data\Database\Database;
+use Cube\Data\Database\Migration\Plan;
 use Cube\Data\Models\ModelField;
 use Cube\Data\Models\ModelGenerator;
 use Cube\Data\Models\ModelGenerator\Table;
+use Cube\Tests\Units\Env\Classes\HasTemporaryStorage;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -15,6 +17,7 @@ use PHPUnit\Framework\TestCase;
  */
 class ModelGenerationTest extends TestCase
 {
+    use HasTemporaryStorage;
     use TestMultipleDrivers;
 
     /**
@@ -58,6 +61,56 @@ class ModelGenerationTest extends TestCase
         $this->assertForTable($tables, $tableName, function ($table) use ($fieldName, $callback) {
             $this->assertForField($table, $fieldName, $callback);
         });
+    }
+
+    #[DataProvider('getDatabases')]
+    public function testALiteralDefaultIsReadBack(Database $database)
+    {
+        Plan::forDatabase($database)->create('flag', [
+            ModelField::id(),
+            ModelField::boolean('emits')->notNull()->default(false),
+            ModelField::boolean('listens')->notNull()->default(true),
+            ModelField::string('label', 20)->notNull()->default("it's"),
+            ModelField::integer('rank')->default(-5),
+        ]);
+
+        $adapter = ModelGenerator::getInstance()->getAdapter($database);
+        $adapter->process();
+        $fields = Bunch::wrap($adapter->getTables())->first(fn (Table $table) => 'flag' === $table->table)->fields;
+        $defaults = Bunch::wrap($fields)->zip(fn (ModelField $field) => [$field->name, $field->default]);
+
+        $this->assertSame(false, $defaults['emits']);
+        $this->assertSame(true, $defaults['listens']);
+        $this->assertSame("it's", $defaults['label']);
+        $this->assertSame(-5, $defaults['rank']);
+    }
+
+    public function testRegeneratingAModelKeepsTheImportOrderOfItsFile()
+    {
+        $database = new Database();
+        $database->exec('CREATE TABLE agency (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT)');
+        $this->setUpTemporaryStorage('model-generation-');
+        $destination = $this->storage;
+        $adapter = ModelGenerator::getInstance()->getAdapter($database);
+        $adapter->process();
+        $generate = fn () => $adapter->getTables()[0]->generateInto($destination, 'App\Scratch', $adapter->getRelations());
+
+        try {
+            $generate();
+            $sorted = preg_replace_callback('~(^use .+;\n)+~m', function (array $block) {
+                $lines = [...explode("\n", trim($block[0])), 'use App\Scratch\Address;'];
+                sort($lines);
+
+                return join("\n", $lines)."\n";
+            }, $destination->read('Agency.php'), 1);
+            $destination->write('Agency.php', $sorted);
+
+            $generate();
+
+            $this->assertSame($sorted, $destination->read('Agency.php'));
+        } finally {
+            $this->tearDownTemporaryStorage();
+        }
     }
 
     #[DataProvider('getDatabases')]

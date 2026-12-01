@@ -190,7 +190,7 @@ class Table
 
         $mergedRelations = Bunch::wrap($hasOneRelations)->merge($hasManyRelations);
 
-        $uses = [
+        $requiredUses = [
             Model::class,
             ModelField::class,
             HasMany::class,
@@ -199,12 +199,12 @@ class Table
         ];
 
         $fileName = "{$className}.php";
-        if ($destination->exists($fileName)) {
-            $existingContent = $destination->read($fileName);
-            preg_match_all('~^use (.+);~m', $existingContent, $fileUses);
-            $uses = array_merge($uses, $fileUses[1]);
-            $uses = $uses |> array_unique(...) |> array_values(...);
-        }
+        $fileUses = [[], []];
+        if ($destination->exists($fileName))
+            preg_match_all('~^use (.+);~m', $destination->read($fileName), $fileUses);
+
+        // The file keeps its own import order, whatever sorted it : only the missing imports are appended
+        $uses = [...$fileUses[1], ...array_diff($requiredUses, $fileUses[1])] |> array_unique(...) |> array_values(...);
 
         $usesString = Bunch::wrap($uses)
             ->map(fn ($class) => "use {$class};")

@@ -247,6 +247,10 @@ change it asks from your application.
 See `ROADMAP.md` for the detail of each point : `S01`–`S46` (security audit) and `R01`–`R36`.
 
 Also fixed :
+- `models:generate` wrote every literal column default as `->default(NULL)` : a `BOOLEAN NOT NULL
+  DEFAULT false`, a string or a number default is read back with its value. Regenerate your models.
+- `models:generate` put its own imports first on every run, reordering the `use` statements of a
+  model sorted by a formatter even when nothing changed : the file keeps its order.
 - A `Cube\Data\Date` given to `where()` or `set()` was written `Y-m-d 00:00:00`, which matched no
   `DATE` column on SQLite : it is written `Y-m-d`.
 - On MySQL, an update or a delete whose subquery reads the table being written failed with error 1093 :
