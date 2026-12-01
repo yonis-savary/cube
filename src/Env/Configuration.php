@@ -2,6 +2,7 @@
 
 namespace Cube\Env;
 
+use Composer\InstalledVersions;
 use Cube\Core\Component;
 use Cube\Env\Cache\CacheConfiguration;
 use Cube\Env\Cache\LocalDiskCache\LocalDiskCache;
@@ -33,16 +34,31 @@ class Configuration
 
     public static function getDefaultInstance(): static
     {
-        $instance = (new static())->identify(self::DEFAULT_IDENTIFIER);
+        $instance = (new static())->identify(self::getDefaultIdentifier());
 
-        if (!$instance->loadFromCache()) {
-            $file = Path::relative('cube.php');
-            if (is_file($file)) {
-                $instance->loadFile($file);
-            }
-        }
+        return $instance->loadFromCache()
+            ? $instance
+            : static::fromProjectFile();
+    }
+
+    public static function fromProjectFile(): static
+    {
+        $instance = new static();
+        $instance->identify(self::getDefaultIdentifier());
+
+        $file = Path::relative('cube.php');
+        if (is_file($file))
+            $instance->loadFile($file);
 
         return $instance;
+    }
+
+    public static function getDefaultIdentifier(): string
+    {
+        // Elements cached by another Cube version may lack the properties their classes gained since
+        $cubeVersion = InstalledVersions::getReference('yonis-savary/cube') ?? InstalledVersions::getPrettyVersion('yonis-savary/cube');
+
+        return self::DEFAULT_IDENTIFIER.'-'.md5((string) $cubeVersion);
     }
 
     public static function getDefaultConfigurationCache(): Cache

@@ -254,6 +254,11 @@ change it asks from your application.
 See `ROADMAP.md` for the detail of each point : `S01`–`S46` (security audit) and `R01`–`R36`.
 
 Also fixed :
+- A configuration cached by an older Cube was read by the new one, whose elements may have gained
+  properties : `Typed property ... must not be accessed before initialization`. The cache is tied to
+  the installed version of Cube, and `PostDeployment` clears every cached configuration.
+- `configuration:cache` read the configuration through the cache it was about to write, copying a stale
+  cache over itself : it reads `cube.php`.
 - `models:generate` wrote every literal column default as `->default(NULL)` : a `BOOLEAN NOT NULL
   DEFAULT false`, a string or a number default is read back with its value. Regenerate your models.
 - `models:generate` put its own imports first on every run, reordering the `use` statements of a

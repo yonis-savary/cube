@@ -22,8 +22,7 @@ class Cache extends Command
     public function execute(Args $args): int
     {
         try {
-            $config = Configuration::getInstance();
-            $config->putToCache();
+            Configuration::fromProjectFile()->putToCache();
 
             Console::log(Console::withGreenColor('Cache file written to storage directory'));
 

@@ -21,4 +21,4 @@ FrameworkLoaded::on(fn () => DateTimeConfiguration::resolve()->applyTimezone());
 
 PostDeployment::on(fn () => Autoloader::cleanCache());
 PostDeployment::on(fn () => Router::cleanCache());
-PostDeployment::on(fn () => (new Configuration())->identify(Configuration::DEFAULT_IDENTIFIER)->removeFromCache());
+PostDeployment::on(fn () => Configuration::getDefaultConfigurationCache()->clear());
