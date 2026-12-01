@@ -4,8 +4,10 @@ namespace Cube\Tests\Units\Database;
 
 use Cube\Data\Bunch;
 use Cube\Data\Database\Database;
+use Cube\Data\Database\Query;
 use Cube\Tests\Units\Core\Classes\Habitat;
 use Cube\Tests\Units\Models\Product;
+use Pdo\Mysql;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -426,6 +428,48 @@ class DatabaseTest extends TestCase
         $this->expectException(\PDOException::class);
 
         $database->exec('SELECT 1; SELECT 2');
+    }
+
+    #[DataProvider('getDatabases')]
+    public function testAWriteQueryAnswersTheNumberOfRowsItTouched(Database $database)
+    {
+        $inserted = Query::insert('product')->insertField(['name'])->values(['screen'], ['mouse'], ['keyboard'])->fetch($database);
+        $updated = Query::update('product')->set('name', 'cable')->where('name', 'screen')->fetch($database);
+        $deleted = Query::delete('product')->where('name', 'mouse', '<>')->fetch($database);
+        $missed = Query::delete('product')->where('name', 'cable')->fetch($database);
+
+        $this->assertSame([3, 1, 2, 0], [$inserted, $updated, $deleted, $missed]);
+    }
+
+    #[DataProvider('getDatabases')]
+    public function testASelectOnlyTerminalRefusesAWriteQuery(Database $database)
+    {
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('first() reads rows, it cannot run on a delete query');
+
+        Query::delete('product')->where('name', 'screen')->first($database);
+    }
+
+    public function testMySQLCountsChangedRowsUnlessToldToCountMatchedOnes()
+    {
+        $countUnchangedUpdate = function (array $pdoOptions): int {
+            $database = new Database(
+                'mysql',
+                'mysql',
+                '127.0.0.1',
+                (int) env('CUBE_TEST_MYSQL_PORT', 9901),
+                'root',
+                env('CUBE_TEST_DATABASE_PASSWORD', 'root'),
+                pdoOptions: $pdoOptions
+            );
+            $database->exec('CREATE TEMPORARY TABLE label (name VARCHAR(20))');
+            $database->exec("INSERT INTO label VALUES ('screen')");
+
+            return Query::update('label')->set('name', 'screen')->fetch($database);
+        };
+
+        $this->assertSame(0, $countUnchangedUpdate([]));
+        $this->assertSame(1, $countUnchangedUpdate([Mysql::ATTR_FOUND_ROWS => true]));
     }
 
     /** A PDO given as is skipped the DSN charset : with a multi-byte charset such as gbk, PDO::quote() can be bypassed. */

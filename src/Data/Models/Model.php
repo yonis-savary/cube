@@ -128,7 +128,7 @@ abstract class Model extends EventDispatcher
     }
 
     /**
-     * @return Query<static>
+     * @return Query<static,list<static>>
      */
     public static function select(array $with = []): Query
     {
@@ -146,7 +146,7 @@ abstract class Model extends EventDispatcher
     }
 
     /**
-     * @return Query<static>
+     * @return Query<static,int>
      */
     public static function update(): Query
     {
@@ -224,7 +224,7 @@ abstract class Model extends EventDispatcher
     }
 
     /**
-     * @return Query<static>
+     * @return Query<static,int>
      */
     public static function insert(): Query
     {
@@ -368,7 +368,7 @@ abstract class Model extends EventDispatcher
     }
 
     /**
-     * @return Query<static>
+     * @return Query<static,int>
      */
     public static function delete(): Query
     {
@@ -649,7 +649,8 @@ abstract class Model extends EventDispatcher
 
         static::delete()
             ->whereAssoc($data)
-            ->first($database)
+            ->limit(1)
+            ->fetch($database)
         ;
 
         $this->persisted = false;

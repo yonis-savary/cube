@@ -176,7 +176,7 @@ class QueryTest extends TestCase
     }
 
     /**
-     * @param Query<Product> $query
+     * @param Query<Product,list<Product>> $query
      *
      * @return string[]
      */

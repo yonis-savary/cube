@@ -27,7 +27,8 @@ use Cube\Env\Logger\Logger;
 use Cube\Utils\Utils;
 
 /**
- * @template TModel
+ * @template TModel of Model
+ * @template TResult of list<TModel>|int
  */
 class Query
 {
@@ -66,21 +67,25 @@ class Query
         $this->base = new QueryBase($type, $table, $model);
     }
 
+    /** @return self<DummyModel,int> */
     public static function insert(string $table): self
     {
         return new self(QueryBase::INSERT, $table);
     }
 
+    /** @return self<DummyModel,list<DummyModel>> */
     public static function select(string $table): self
     {
         return new self(QueryBase::SELECT, $table);
     }
 
+    /** @return self<DummyModel,int> */
     public static function update(string $table): self
     {
         return new self(QueryBase::UPDATE, $table);
     }
 
+    /** @return self<DummyModel,int> */
     public static function delete(string $table): self
     {
         return new self(QueryBase::DELETE, $table);
@@ -117,7 +122,7 @@ class Query
     }
 
     /**
-     * @return self<TModel>
+     * @return self<TModel,TResult>
      */
     public function where(string $field, mixed $value, string $operator = '=', ?string $table = null): self
     {
@@ -160,7 +165,7 @@ class Query
     /**
      * @param array<string,mixed> $conditions
      *
-     * @return self<TModel>
+     * @return self<TModel,TResult>
      */
     public function whereAssoc(array $conditions, ?string $table = null): self
     {
@@ -188,7 +193,7 @@ class Query
     }
 
     /**
-     * @return self<TModel>
+     * @return self<TModel,TResult>
      */
     public function or(): self
     {
@@ -200,7 +205,7 @@ class Query
      * @param \Closure(self<TModel>)  $callback
      * @param ?\Closure(self<TModel>) $elseCallback
      *
-     * @return self<TModel>
+     * @return self<TModel,TResult>
      */
     public function when(mixed $condition, callable|\Closure $callback, callable|\Closure|null $elseCallback = null): self
     {
@@ -211,7 +216,7 @@ class Query
     }
 
     /**
-     * @return self<TModel>
+     * @return self<TModel,TResult>
      */
     public function whereRaw(string $expression): self
     {
@@ -220,7 +225,7 @@ class Query
     }
 
     /**
-     * @return self<TModel>
+     * @return self<TModel,TResult>
      */
     public function insertField(array $fields): self
     {
@@ -230,7 +235,7 @@ class Query
     }
 
     /**
-     * @return self<TModel>
+     * @return self<TModel,TResult>
      */
     public function values(array ...$values): self
     {
@@ -248,7 +253,7 @@ class Query
     }
 
     /**
-     * @return self<TModel>
+     * @return self<TModel,TResult>
      */
     public function selectField(string $field, ?string $table = null, ?string $alias = null, string $model = \stdClass::class, ?ModelField $modelField = null): self
     {
@@ -260,7 +265,7 @@ class Query
     }
 
     /**
-     * @return self<TModel>
+     * @return self<TModel,TResult>
      */
     public function selectExpression(string $expression, ?string $alias = null): self
     {
@@ -270,7 +275,7 @@ class Query
     }
 
     /**
-     * @return self<TModel>
+     * @return self<TModel,TResult>
      */
     public function join(string $type, string $tableToJoin, ?string $alias = null, ?FieldComparaison $condition = null): self
     {
@@ -280,7 +285,7 @@ class Query
     }
 
     /**
-     * @return self<TModel>
+     * @return self<TModel,TResult>
      */
     public function limit(?int $limit = null, ?int $offset = null): self
     {
@@ -290,7 +295,7 @@ class Query
     }
 
     /**
-     * @return self<TModel>
+     * @return self<TModel,TResult>
      */
     public function limitless(): self
     {
@@ -300,7 +305,7 @@ class Query
     }
 
     /**
-     * @return self<TModel>
+     * @return self<TModel,TResult>
      */
     public function order(string $fieldOrAlias, string $type = 'DESC', ?string $table = null): self
     {
@@ -311,7 +316,7 @@ class Query
     }
 
     /**
-     * @return self<TModel>
+     * @return self<TModel,TResult>
      */
     public function set(string $field, mixed $newValue, ?string $table = null): self
     {
@@ -324,7 +329,7 @@ class Query
     /**
      * @param array<string,mixed> $newValues
      *
-     * @return self<TModel>
+     * @return self<TModel,TResult>
      */
     public function setAssoc(array $newValues, ?string $table = null): self
     {
@@ -364,11 +369,28 @@ class Query
     }
 
     /**
-     * @return TModel[]
+     * @return TResult
      */
-    public function fetch(?Database $database = null): array
+    public function fetch(?Database $database = null): array|int
     {
         $database ??= Database::getInstance();
+
+        return QueryBase::SELECT === $this->base->type
+            ? $this->fetchModels($database)
+            : $database->exec($this->build($database));
+    }
+
+    protected function assertSelect(string $method): void
+    {
+        if (QueryBase::SELECT !== $this->base->type)
+            throw new \LogicException("{$method}() reads rows, it cannot run on a {$this->base->type} query : use fetch() to get the number of rows written");
+    }
+
+    /**
+     * @return list<TModel>
+     */
+    protected function fetchModels(Database $database): array
+    {
         $query = $this->build($database);
 
         $data = $database->query($query, [], \PDO::FETCH_NUM);
@@ -440,11 +462,13 @@ class Query
      */
     public function chunk(int $chunkSize, callable $callback, ?Database $database = null): void
     {
+        $this->assertSelect(__FUNCTION__);
+        $database ??= Database::getInstance();
         $count = $this->limitless()->count($database);
         $chunkCount = ceil($count / $chunkSize);
 
         for ($i = 0; $i < $chunkCount; ++$i) {
-            $chunkData = $this->limit($chunkSize, $i * $chunkSize)->fetch($database);
+            $chunkData = $this->limit($chunkSize, $i * $chunkSize)->fetchModels($database);
             $callback($chunkData, Bunch::wrap($chunkData));
         }
     }
@@ -454,7 +478,7 @@ class Query
      */
     public function fetchBunch(?Database $database = null)
     {
-        return Bunch::wrap($this->fetch($database));
+        return $this->toBunch($database);
     }
 
     /**
@@ -462,7 +486,10 @@ class Query
      */
     public function first(?Database $database = null): ?Model
     {
-        return $this->limit(1)->fetch($database)[0] ?? null;
+        $this->assertSelect(__FUNCTION__);
+        $database ??= Database::getInstance();
+
+        return $this->limit(1)->fetchModels($database)[0] ?? null;
     }
 
     /**
@@ -470,9 +497,10 @@ class Query
      */
     public function toBunch(?Database $database = null): Bunch
     {
+        $this->assertSelect(__FUNCTION__);
         $database ??= Database::getInstance();
 
-        return Bunch::wrap($this->fetch($database));
+        return Bunch::wrap($this->fetchModels($database));
     }
 
     public function with(string ...$relations): Query

@@ -30,7 +30,9 @@ class Database
         #[\SensitiveParameter]
         protected ?string $password = null,
         protected ?QueryBuilder $queryBuilder = null,
-        ?\PDO $connection = null
+        ?\PDO $connection = null,
+        /** @var array<int,mixed> */
+        protected array $pdoOptions = [],
     ) {
         $this->driver = $driver instanceof DatabaseDriver
             ? $driver->value
@@ -64,7 +66,7 @@ class Database
     protected function connect(): void
     {
         if (DatabaseDriver::SQLite->value === $this->driver) {
-            $this->connection = new \PDO($this->database ? 'sqlite:'.$this->database : 'sqlite::memory:');
+            $this->connection = new \PDO($this->database ? 'sqlite:'.$this->database : 'sqlite::memory:', options: $this->pdoOptions);
             $this->exec('PRAGMA foreign_keys = ON');
 
             return;
@@ -78,7 +80,7 @@ class Database
             $options[Mysql::ATTR_MULTI_STATEMENTS] = false;
         }
 
-        $this->connection = new \PDO($dsn, $this->user, $this->password, $options);
+        $this->connection = new \PDO($dsn, $this->user, $this->password, array_replace($options, $this->pdoOptions));
     }
 
     public function ping(): bool
@@ -128,6 +130,7 @@ class Database
             $config->port,
             $config->user,
             $config->password,
+            pdoOptions: $config->pdoOptions,
         );
     }
 

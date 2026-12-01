@@ -47,6 +47,18 @@ the enum for the drivers Cube ships, your IDE completes it and a typo cannot rea
 Without any `DatabaseConfiguration`, Cube uses SQLite on `Storage/db.sqlite`. A SQLite connection
 runs `PRAGMA foreign_keys = ON` when it opens, so its foreign keys are enforced.
 
+`pdoOptions` passes attributes to the `PDO` connection Cube opens. They replace the ones Cube sets on
+the same key, including `Pdo\Mysql::ATTR_MULTI_STATEMENTS => false`, which keeps a SQL injection
+from running a second statement : override it knowingly
+
+```php
+new DatabaseConfiguration(
+    driver: DatabaseDriver::MySQL,
+    // ...
+    pdoOptions: [PDO::ATTR_TIMEOUT => 5],
+)
+```
+
 The component connects on construction, so `Database::getInstance()` is always usable. You can also
 build one from an existing `PDO` connection, which is what the test suite does
 
@@ -400,22 +412,44 @@ to : either pass the table as the last argument, or make sure the column was dec
 
 | Method | Returns |
 |--------|---------|
-| `fetch()` | an array of models (or `DummyModel` instances for a table query) |
-| `fetchBunch()` / `toBunch()` | the same, wrapped in a `Bunch` |
-| `first()` | the first model, or `null` |
+| `fetch()` | on a select, an array of models (or `DummyModel` instances for a table query) ; on an insert, update or delete, the number of rows written |
+| `fetchBunch()` / `toBunch()` | the models of a select, wrapped in a `Bunch` |
+| `first()` | the first model of a select, or `null` |
 | `count()` | the number of rows, by wrapping the query in a `SELECT COUNT(*)` |
 | `exists()` | whether at least one row matches, leaving the query untouched |
 | `chunk($size, $callback)` | calls `$callback(array $rows, Bunch $rows)` once per page of `$size` rows |
 | `build()` | the SQL string, without executing it |
 
-`fetch()` is what runs the query, whatever its type — an `UPDATE`, `INSERT` or `DELETE` is executed
-the same way
+`fetch()` is what runs the query, whatever its type. An `UPDATE`, `INSERT` or `DELETE` answers the
+number of rows it wrote, typed `int` by your IDE
 
 ```php
 Product::update()->where('name', 'screen')->set('name', 'monitor')->fetch();
 Product::update()->where('id', 4)->setAssoc(['name' => 'monitor', 'price_dollar' => 150])->fetch();
 Product::delete()->where('name', 'mouse')->limit(1)->fetch();
-Product::insert()->insertField(['name'])->values(['screen'], ['mouse'])->fetch();
+Product::insert()->insertField(['name'])->values(['screen'], ['mouse'])->fetch(); // 2
+
+// claim a download only once, even under concurrent requests
+$claimed = 1 === Download::update()
+    ->set('used_at', new DateTime())
+    ->where('id', $id)
+    ->where('used_at', null)
+    ->fetch();
+```
+
+`fetchBunch()`, `toBunch()`, `first()` and `chunk()` read rows : on another query type they throw a
+`LogicException`. To get the inserted model, use `Model::insertArray()` or `save()`.
+
+MySQL counts the rows an `UPDATE` **changed** : a row already holding the new value counts `0`.
+PostgreSQL and SQLite count the rows it **matched**. Make MySQL count matched rows through the
+`pdoOptions` of your [configuration](#configuration)
+
+```php
+new DatabaseConfiguration(
+    driver: DatabaseDriver::MySQL,
+    // ...
+    pdoOptions: [Pdo\Mysql::ATTR_FOUND_ROWS => true],
+)
 ```
 
 `chunk()` walks a large table without loading it at once. It counts the rows first, then fetches

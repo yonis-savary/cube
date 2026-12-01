@@ -61,6 +61,10 @@ change it asks from your application.
   `if ($error = $database->transaction(...))` still runs but now reads the callback's value : switch it
   to `safeTransaction()`, which returns a `TransactionResult` (`isSuccessful`, `value`, `exception`).
   `QueryBuilder::transaction()` is removed.
+- `Query::fetch()` on an insert, update or delete returns the number of rows written, where it returned
+  `[]`. `first()`, `chunk()`, `toBunch()` and `fetchBunch()` throw a `LogicException` on those
+  queries : `Model::delete()->...->first()` becomes `->limit(1)->fetch()`. `Query` takes a second
+  template, `Query<TModel,TResult>` : update your `@param Query<Product>` annotations.
 - `make:dto` takes the JSON sample as an argument (a file, an `http(s)` URL or the JSON text) and the
   root class name as `--name`, and only asks for what is missing. The sample must be a JSON object. It
   also writes ISO dates as `?string`, a `keys()` entry for renamed keys only, and no date in the header
@@ -216,6 +220,8 @@ change it asks from your application.
   from MySQL, PostgreSQL and SQLite.
 - `ModelField::json()` and `ModelField::jsonb()` : a JSON document decoded on read and encoded on save,
   `JSONB` on PostgreSQL for `jsonb()`. `models:generate` reads both column types back.
+- `DatabaseConfiguration(pdoOptions: [...])` : PDO attributes for the connection Cube opens, such as
+  `Pdo\Mysql::ATTR_FOUND_ROWS` to count matched rows on MySQL.
 - Nested transactions : a `transaction()` inside another one runs in a savepoint and only rolls back its
   own changes. A nested `BEGIN` used to commit the outer transaction on MySQL and PostgreSQL, and fail
   on SQLite.
