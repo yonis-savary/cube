@@ -4,7 +4,7 @@
 
 The `Session` component stores values for the current visitor between two requests. It is a small
 key-value API over a driver : PHP's native sessions by default, Redis or your database when you
-configure them.
+configure them, or memory alone for a request that carries no cookie.
 
 ```php
 $session = Session::getInstance();
@@ -96,6 +96,7 @@ new SessionConfiguration(
 | `PHPGlobalSession` | wherever PHP is configured to (`session.save_handler`, files by default) | `sameSite`, `secureCookie` |
 | `RedisSession` | in Redis, through the session handler of the `phpredis` extension | `host`, `port`, `sameSite`, `secureCookie`, `password` |
 | `DatabaseSession` | in a table of your database | `table`, `sameSite`, `database`, `secureCookie` |
+| `MemorySession` | in the `Session` object itself, for one request | none |
 
 ### Redis
 
@@ -129,6 +130,48 @@ new SessionConfiguration(driver: new DatabaseSession(table: 'app_session'))
 A row older than PHP's `session.gc_maxlifetime` is refused when read, even when PHP's garbage
 collector never runs to delete it (`session.gc_probability=0`, the Debian default).
 
+### Memory, for one request
+
+`MemorySession` keeps the values in the `Session` that holds it, and nowhere else : no PHP session
+is started, no cookie is sent, and the values are gone with the object. Use it for requests
+authenticated by a token, where no visitor comes back with a cookie.
+
+Declaring it in `cube.php` makes every session last one request. More often, you keep your usual
+driver and give a memory session to the token requests only. Here is a middleware doing it for the
+code that reads `Session::getInstance()` and the `Straw` classes
+
+```php
+class StatelessSession implements Middleware
+{
+    public static function handle(Request $request, \Closure $next): Request|Response
+    {
+        $session = new Session(new SessionConfiguration(driver: new MemorySession()));
+
+        return Session::withInstance($session, fn () => $next($request));
+    }
+}
+```
+
+A class using `HasScopedSession` builds its own `Session` : override its `getSessionConfiguration()`
+instead. An `Authentication` that calls `login()` for a token, without leaving a session behind
+
+```php
+class ApiTokenAuthentication extends Authentication
+{
+    protected function getSessionConfiguration(): SessionConfiguration
+    {
+        return new SessionConfiguration(driver: new MemorySession());
+    }
+}
+```
+
+To check a bearer token only, you do not need it : `attemptBearerToken()` never opens a session (see
+[Bearer tokens](./23-authentication.md#bearer-tokens)).
+
+Each `Session` works on its own clone of the driver, so two `Session` built on the same memory
+configuration share nothing, whatever their namespace. Pass the one instance you built around, as
+`Session::withInstance()` and the last argument of `Straw` allow.
+
 ## Cookie and security
 
 Whatever the driver, the session cookie is
@@ -157,24 +200,18 @@ How long a session lives is PHP's business : set `session.gc_maxlifetime` and
 ## Writing your own driver
 
 Implement `SessionDriverInterface`, then pass an instance to `SessionConfiguration`. Each `Session`
-works on a clone of the configured driver, then calls `initialize()` with its namespace. Here is a
-driver keeping values for the current process only, handy in tests
+works on a clone of the configured driver, then calls `initialize()` with its namespace.
+`MemorySession` is the shortest example to start from.
 
-```php
-class MemorySession implements SessionDriverInterface
-{
-    protected array $values = [];
-    protected string $namespace;
-
-    public function initialize(string $namespace) { $this->namespace = $namespace; }
-    public function get(string $key, mixed $default = null): mixed { return $this->values[$key] ?? $default; }
-    public function set(string $key, mixed $value) { $this->values[$key] = $value; }
-    public function has(string $key): bool { return array_key_exists($key, $this->values); }
-    public function delete(string $key): void { unset($this->values[$key]); }
-    public function clear(): void { $this->values = []; }
-    public function regenerate() {}
-}
-```
+| Method of `SessionDriverInterface` | Does |
+|---|---|
+| `initialize(string $namespace)` | called once per `Session`, starts the storage and selects the namespace |
+| `get(string $key, mixed $default = null)` | the value, `$default` when the key is not set |
+| `set(string $key, mixed $value)` | stores the value |
+| `has(string $key)` | whether the key is set, even to `null` |
+| `delete(string $key)` | removes the key |
+| `clear()` | empties the namespace |
+| `regenerate()` | gives the session a new id, values kept |
 
 The driver is part of your configuration, which `configuration:cache` serializes : keep it free of
 closures. See [Configuration](./03-configuration.md#caching-the-configuration).
